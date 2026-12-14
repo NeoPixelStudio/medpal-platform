@@ -19,6 +19,7 @@
     "db:import:legacy": "npm run db:import:legacy -w @medpal/api --",
     "smoke": "node scripts/smoke.mjs",
     "wait:api": "node scripts/wait-for-api.mjs",
+    "openapi:export": "npm run openapi:export -w @medpal/api",
     "openapi:lint": "npx @redocly/cli lint openapi/openapi.yaml"
   },
   "engines": {

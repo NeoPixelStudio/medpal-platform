@@ -12,7 +12,6 @@
     "emitDecoratorMetadata": true,
     "sourceMap": true,
     "declaration": true,
-    "resolveJsonModule": true,
-    "incremental": true
+    "resolveJsonModule": true
   }
 }
