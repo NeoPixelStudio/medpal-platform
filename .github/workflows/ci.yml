@@ -82,6 +82,13 @@ jobs:
       - name: Validar esquema Prisma
         run: npm run db:validate -w @medpal/api
 
+      - name: Verificar codificación de archivos
+        run: |
+          if grep -rlI $'\xEF\xBB\xBF' --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=dist .; then
+            echo "::error::Hay archivos con BOM UTF-8. Guárdalos como UTF-8 sin BOM (Prisma no parsea migration_lock.toml con BOM)."
+            exit 1
+          fi
+
       - name: Verificar que el contrato OpenAPI está al día
         run: |
           npm run openapi:export
