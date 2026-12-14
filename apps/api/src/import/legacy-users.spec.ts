@@ -8,6 +8,7 @@ import {
   maskIdentifier,
   normalizeCredits,
   normalizePasswordHash,
+  normalizeText,
   parseLegacyExport,
   parseRoles,
   resolveStatus,
@@ -108,6 +109,20 @@ describe('normalizeCredits', () => {
   });
 });
 
+describe('normalizeText', () => {
+  it('recorta y colapsa espacios y tabuladores', () => {
+    assert.equal(normalizeText('  Dra.   Vargas '), 'Dra. Vargas');
+    assert.equal(normalizeText('\t1007-2016-1748106'), '1007-2016-1748106');
+    assert.equal(normalizeText('Karola Adriana '), 'Karola Adriana');
+  });
+
+  it('devuelve undefined para vacíos', () => {
+    assert.equal(normalizeText('   '), undefined);
+    assert.equal(normalizeText('\t\n'), undefined);
+    assert.equal(normalizeText(undefined), undefined);
+  });
+});
+
 describe('mapLegacyUser', () => {
   it('mapea paciente con perfil, credenciales y saldo', () => {
     const result = mapLegacyUser(baseRecord(), TENANT, 0);
@@ -194,6 +209,29 @@ describe('mapLegacyUser', () => {
     if (result.ok) {
       assert.ok(result.warnings.some((item) => item.code === 'CREDITS_WITHOUT_CLIENT'));
     }
+  });
+
+  it('limpia espacios y tabuladores del perfil', () => {
+    const result = mapLegacyUser(
+      baseRecord({
+        roles: 'ROLE_MED',
+        cliente: undefined,
+        doctor: {
+          nombres: '  Carlos   Andrés ',
+          apellidos: 'Mena ',
+          msp: '\tMSP-1234 ',
+          titulo_honorifico: 'Dr. ',
+        },
+      }),
+      TENANT,
+      0,
+    );
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    assert.equal(result.value.doctor?.nombres, 'Carlos Andrés');
+    assert.equal(result.value.doctor?.apellidos, 'Mena');
+    assert.equal(result.value.doctor?.msp, 'MSP-1234');
+    assert.equal(result.value.doctor?.tituloHonorifico, 'Dr.');
   });
 
   it('conserva los nombres propios de cada perfil', () => {

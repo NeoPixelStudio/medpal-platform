@@ -196,6 +196,19 @@ export const maskIdentifier = (value: string): string =>
 
 export const isUuid = (value: string): boolean => UUID_RE.test(value);
 
+/**
+ * Recorta y colapsa espacios internos.
+ *
+ * El export legacy trae tabuladores y espacios sobrantes en identificadores y
+ * nombres (`"\t1007-…"`, `"Dr. "`). Copiarlos tal cual rompe búsquedas,
+ * comparaciones y conciliaciones con el sistema anterior.
+ */
+export const normalizeText = (value: string | undefined): string | undefined => {
+  if (!value) return undefined;
+  const collapsed = value.replace(/\s+/g, ' ').trim();
+  return collapsed === '' ? undefined : collapsed;
+};
+
 // ── Entrada ────────────────────────────────────────────────────────
 
 const exportSchema = z.object({
@@ -408,6 +421,9 @@ export const mapLegacyUser = (
   const warning = (code: IssueCode, message: string): void => {
     warnings.push({ code, severity: 'warning', index, loginHash, message });
   };
+  // Texto libre del perfil: se limpia siempre, nunca el login ni el correo.
+  const text = (sources: RecordLike[], keys: string[]): string | undefined =>
+    normalizeText(pickString(sources, keys));
 
   if (!identity.login) {
     error('MISSING_LOGIN', 'El registro no tiene usuario ni cédula para usar como login');
@@ -471,18 +487,18 @@ export const mapLegacyUser = (
     hasDoctorRole || Boolean(pickString([doctorProfile], ['msp', 'registroMedico']));
 
   // Nombres: cada perfil conserva los suyos; si faltan, se usa la raíz.
-  const clientNames = pickString([clientProfile, record], [
+  const clientNames = text([clientProfile, record], [
     'nombres',
     'nombresCliente',
     'nombres_cliente',
   ]);
-  const clientSurnames = pickString([clientProfile, record], ['apellidos']);
-  const doctorNames = pickString([doctorProfile, record], [
+  const clientSurnames = text([clientProfile, record], ['apellidos']);
+  const doctorNames = text([doctorProfile, record], [
     'nombres',
     'nombresMedico',
     'nombres_medico',
   ]);
-  const doctorSurnames = pickString([doctorProfile, record], ['apellidos']);
+  const doctorSurnames = text([doctorProfile, record], ['apellidos']);
   if (looksLikeClient && (!clientNames || !clientSurnames)) {
     error('MISSING_NAMES', 'Faltan nombres o apellidos del paciente');
   }
@@ -503,29 +519,27 @@ export const mapLegacyUser = (
       client = {
         ...(clientId ? { id: clientId } : {}),
         cedulaIdentidad: identity.cedula,
-        tituloHonorifico:
-          pickString([clientProfile], ['tituloHonorifico', 'titulo_honorifico']) ?? null,
+        tituloHonorifico: text([clientProfile], ['tituloHonorifico', 'titulo_honorifico']) ?? null,
         nombres: clientNames,
         apellidos: clientSurnames,
         fechaNacimiento: optionalDate([clientProfile], [
           'fechaNacimiento',
           'fecha_nacimiento',
         ]),
-        sexo: pickString([clientProfile], ['sexo', 'genero']) ?? null,
-        tipoSangre: pickString([clientProfile], ['tipoSangre', 'tipo_sangre']) ?? null,
-        telefono: pickString([clientProfile], ['telefono', 'numeroTelefono']) ?? null,
-        celular: pickString([clientProfile], ['celular', 'numeroCelular', 'numero_celular']) ?? null,
-        direccion: pickString([clientProfile], ['direccion']) ?? null,
-        ciudad: pickString([clientProfile], ['ciudad']) ?? null,
-        pais: pickString([clientProfile], ['pais', 'país']) ?? null,
-        nacionalidad: pickString([clientProfile], ['nacionalidad']) ?? null,
-        instruccion: pickString([clientProfile], ['instruccion', 'instrucción']) ?? null,
-        ocupacion: pickString([clientProfile], ['ocupacion', 'ocupación']) ?? null,
-        estadoCivil: pickString([clientProfile], ['estadoCivil', 'estado_civil']) ?? null,
-        fotoNombre: pickString([clientProfile], ['fotoNombre', 'foto_nombre']) ?? null,
-        alergias: pickString([clientProfile], ['alergias']) ?? null,
-        datosRelevantes:
-          pickString([clientProfile], ['datosRelevantes', 'datos_relevantes']) ?? null,
+        sexo: text([clientProfile], ['sexo', 'genero']) ?? null,
+        tipoSangre: text([clientProfile], ['tipoSangre', 'tipo_sangre']) ?? null,
+        telefono: text([clientProfile], ['telefono', 'numeroTelefono']) ?? null,
+        celular: text([clientProfile], ['celular', 'numeroCelular', 'numero_celular']) ?? null,
+        direccion: text([clientProfile], ['direccion']) ?? null,
+        ciudad: text([clientProfile], ['ciudad']) ?? null,
+        pais: text([clientProfile], ['pais', 'país']) ?? null,
+        nacionalidad: text([clientProfile], ['nacionalidad']) ?? null,
+        instruccion: text([clientProfile], ['instruccion', 'instrucción']) ?? null,
+        ocupacion: text([clientProfile], ['ocupacion', 'ocupación']) ?? null,
+        estadoCivil: text([clientProfile], ['estadoCivil', 'estado_civil']) ?? null,
+        fotoNombre: text([clientProfile], ['fotoNombre', 'foto_nombre']) ?? null,
+        alergias: text([clientProfile], ['alergias']) ?? null,
+        datosRelevantes: text([clientProfile], ['datosRelevantes', 'datos_relevantes']) ?? null,
         descuento: discount.ok ? discount.value : 0,
         perfilValido:
           asBoolean(pick([clientProfile], ['perfilValido', 'perfil_valido'])) ?? false,
@@ -555,21 +569,19 @@ export const mapLegacyUser = (
     if (doctorNames && doctorSurnames) {
       doctor = {
         ...(doctorId ? { id: doctorId } : {}),
-        tituloHonorifico:
-          pickString([doctorProfile], ['tituloHonorifico', 'titulo_honorifico']) ?? null,
+        tituloHonorifico: text([doctorProfile], ['tituloHonorifico', 'titulo_honorifico']) ?? null,
         nombres: doctorNames,
         apellidos: doctorSurnames,
-        msp: pickString([doctorProfile], ['msp', 'registroMedico']) ?? null,
-        acess: pickString([doctorProfile], ['acess', 'acceso']) ?? null,
+        msp: text([doctorProfile], ['msp', 'registroMedico']) ?? null,
+        acess: text([doctorProfile], ['acess', 'acceso']) ?? null,
         declaracionProfesional:
-          pickString([doctorProfile], ['declaracionProfesional', 'declaracion_profesional']) ??
-          null,
+          text([doctorProfile], ['declaracionProfesional', 'declaracion_profesional']) ?? null,
         practicaDesde: optionalDate([doctorProfile], ['practicaDesde', 'practica_desde']),
         numeroTelefono:
-          pickString([doctorProfile], ['numeroTelefono', 'numero_telefono', 'telefono']) ?? null,
+          text([doctorProfile], ['numeroTelefono', 'numero_telefono', 'telefono']) ?? null,
         medActivo: asBoolean(pick([doctorProfile], ['medActivo', 'med_activo'])) ?? true,
         medVisible: asBoolean(pick([doctorProfile], ['medVisible', 'med_visible'])) ?? true,
-        fotoNombre: pickString([doctorProfile], ['fotoNombre', 'foto_nombre']) ?? null,
+        fotoNombre: text([doctorProfile], ['fotoNombre', 'foto_nombre']) ?? null,
       };
       const doctorCreatedAt = asDate(
         pick([doctorProfile], ['createdAt', 'created_at', 'created_date']),
@@ -597,7 +609,7 @@ export const mapLegacyUser = (
       ]),
       lastLoginAt: optionalDate([record], ['lastLoginAt', 'last_login', 'ultimoLogin']),
       createdAt: asDate(pick([record], ['createdAt', 'created_at', 'registro_date', 'created_date'])),
-      langKey: pickString([record], ['langKey', 'lang_key', 'idioma']) ?? 'es',
+      langKey: text([record], ['langKey', 'lang_key', 'idioma']) ?? 'es',
       client,
       doctor,
       credits: credits.ok ? credits.value : 0,

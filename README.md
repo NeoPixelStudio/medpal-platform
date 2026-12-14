@@ -113,6 +113,8 @@ Contraseña para todos: `Medpal2026!`
 - [Migración del frontend](docs/frontend-migration.md)
 - [Migración de `auth`](docs/auth-migration.md)
 - [Importación de usuarios legacy](docs/import-legacy.md)
+- [Solicitud de export al sistema anterior](docs/legacy-export-request.md)
+- [Catálogo: contrato legacy y huecos](docs/catalog-migration.md)
 - [ADRs](docs/adr/)
 
 ## Principios que ya están en el código

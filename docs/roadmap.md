@@ -26,6 +26,8 @@ Total orientativo: **5-6 meses** con 2-4 personas. Ajustar según equipo y alcan
 - [x] Integración del SDK en `appMedpal` con feature flags (apagado).
 - [x] Importación de usuarios legacy (script, fixture y verificación en CI).
 - [x] CI en verde en GitHub: lint, build, pruebas, contrato, codificación, migración, seed, importación del fixture y smoke.
+- [x] Contrato del catálogo legacy observado y documentado (falta la entrega de datos).
+- [ ] Modelo de categorías y `GET /catalog/tree`.
 - [ ] Entornos de staging y producción.
 - [ ] ApiClient en la app (fachada lista; falta activar módulos).
 - [ ] Migración de `auth` con usuarios reales.

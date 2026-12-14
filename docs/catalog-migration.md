@@ -1,0 +1,225 @@
+# Catálogo: contrato legacy y huecos frente a v1
+
+Análisis del endpoint que alimenta la pantalla de inicio de la app actual y de lo
+que v1 necesita para reemplazarlo. Sustituye la suposición «falta el contrato»:
+el contrato está observado, lo que falta son datos y dos decisiones.
+
+- **Fuente**: `GET https://api.medpal.com.ec/app/api/especializacion?filterCountDoctors=true`
+- **Observado**: 2026-12-14, endpoint público (sin autenticación).
+- **Datos personales**: la respuesta trae nombres y teléfonos de médicos. Este
+  documento solo recoge agregados y ejemplos con valores de relleno; nada de la
+  respuesta se guarda en el repositorio.
+
+## 1. Agregados observados
+
+| Métrica | Valor |
+|---|---|
+| Especialidades devueltas | 10 |
+| Con `especializacion_id` (hijas) | 6 |
+| Especialidades padre distintas | 4 |
+| Padres que **no** aparecen como elemento | 4 de 4 |
+| Categorías distintas | 6 |
+| Especialidades sin categoría | 2 |
+| Entradas de médico | 14 |
+| Médicos distintos por `id` | 12 |
+| `msp` repetidos | 3 valores |
+| `med_activo` / `med_visible` / ambos | 3 / 14 / 3 |
+| Médicos con espacios sobrantes en `msp`, nombres o título | 5 |
+| Médicos sin teléfono | 1 |
+
+## 2. Forma real de la respuesta
+
+```jsonc
+{
+  "transaccion": true,
+  "data": [
+    {
+      "id": "uuid",
+      "nombre": "Especialidad",
+      "especializacion_id": "uuid-padre | null",
+      "url_image": "https://…/Especialidad.jpg | null",
+      "categorias": [
+        { "id": "uuid", "nombre": "Categoría", "foto_nombre": "archivo.jpeg" }
+      ],
+      "doctores": [
+        {
+          "id": "uuid",
+          "titulo_honorifico": "Dr. | null",
+          "nombres": "…",
+          "apellidos": "…",
+          "msp": "…",
+          "acess": "… | null",
+          "declaracion_profesional": "… | null",
+          "practica_desde": "ISO 8601 | null",
+          "numero_telefono": "… | null",
+          "med_activo": false,
+          "med_visible": true,
+          "cuenta_activa": true,
+          "foto_nombre": "… | null",
+          "registro_date": "ISO 8601",
+          "created_date": "ISO 8601",
+          "promociones_limite_reset": "ISO 8601 | null",
+          "promociones_creadas": 0,
+          "afiliacion_dias_acumulados_cuenta": 0,
+          "afiliacion_inicio_date": "ISO 8601 | null",
+          "afiliacion_fin_date": "ISO 8601 | null",
+          "afiliacion_deshabilitada_limite": "ISO 8601 | null",
+          "facturacion_activada": false,
+          "receta_current_number": 1
+        }
+      ]
+    }
+  ]
+}
+```
+
+Observaciones de forma:
+
+- El sobre es `{ transaccion, data }`; v1 no lo replica (usa `{ items }` y
+  paginación explícita).
+- La respuesta está **anidada por especialidad**, no por categoría, aunque la
+  app agrupa por categoría en pantalla.
+- `especializacion_id` es el padre jerárquico. Los 4 padres no vienen como
+  elemento, así que **no se puede reconstruir el árbol** con esta respuesta.
+- Un médico puede repetirse en varias especialidades (correcto) y también
+  dentro de la misma con otro `id` (dato duplicado).
+- `foto_nombre` es un nombre de archivo, no una URL. `url_image` sí es URL
+  absoluta de S3.
+
+## 3. Mapeo a v1
+
+| Legacy | v1 | Estado |
+|---|---|---|
+| `especializacion.id` | `Specialty.id` | directo (se preserva el UUID) |
+| `especializacion.nombre` | `Specialty.nombre` | directo |
+| `especializacion.url_image` | `Specialty.urlImage` | directo |
+| `especializacion.especializacion_id` | `Specialty.parentId` | falta el nombre del padre |
+| `especializacion.categorias[]` | **sin modelo** | requiere `Category` + puente |
+| `doctores[].id` | `Doctor.id` | directo |
+| `doctores[].nombres/apellidos` | `Doctor.nombres/apellidos` | normalizar espacios |
+| `doctores[].msp` | `Doctor.msp` | normalizar espacios |
+| `doctores[].acess` | `Doctor.acess` | directo |
+| `doctores[].declaracion_profesional` | `Doctor.declaracionProfesional` | directo |
+| `doctores[].practica_desde` | `Doctor.practicaDesde` | directo |
+| `doctores[].numero_telefono` | `Doctor.numeroTelefono` | directo |
+| `doctores[].med_activo` / `med_visible` | `Doctor.medActivo` / `medVisible` | cambia el significado (ver 4.2) |
+| `doctores[].foto_nombre` | `Doctor.fotoNombre` | directo |
+| `doctores[].registro_date` | `Doctor.createdAt` | directo |
+| afiliación, `facturacion_activada`, `receta_current_number`, `promociones_*` | — | fuera de alcance |
+
+## 4. Huecos y decisión recomendada
+
+### 4.1 No existe el modelo de categorías
+
+v1 tiene especialidades con jerarquía (`parentId`) pero **no** categorías. Las
+categorías legacy (`Organismo`, `Niños y Adolescentes`, `Adultos Mayores`,
+`Medicina General`, `Movilidad/Lesiones`, `Medicina Alternativa`) no son
+jerarquía clínica: son agrupaciones de pantalla, y una especialidad puede estar
+en varias.
+
+**Recomendación**: crear `Category` (`tenantId`, `nombre`, `fotoNombre`,
+`orden`) y la tabla puente `SpecialtyCategory`, en vez de forzar las categorías
+dentro de `Specialty.parentId`. Son dos ejes distintos y mezclarlos impide que
+una especialidad esté en dos categorías, que es justo lo que pasa hoy.
+
+Es un cambio de esquema: entra por revisión profunda antes de migrar.
+
+### 4.2 `med_activo` no significa «visible»
+
+En legacy, 11 de 14 médicos tienen `med_activo = false` y `med_visible = true`,
+y el catálogo **los muestra igual**. v1 exige `medActivo && medVisible` en
+`GET /catalog/doctors` y en el detalle, así que hoy mostraría 3 de 14.
+
+**Recomendación**: separar los dos conceptos, que es lo que ya sugiere el
+nombre:
+
+- `medVisible` → aparece en el catálogo y en su ficha pública.
+- `medActivo` → puede recibir citas nuevas.
+
+Es decir: listar y mostrar la ficha filtrando solo por `medVisible`; usar
+`medActivo` para bloquear la reserva. Requiere confirmación de negocio, porque
+cambia qué médicos aparecen en la app.
+
+### 4.3 Faltan los nombres de las especialidades padre
+
+Los 4 padres solo aparecen como `especializacion_id` en sus hijas. Sin su
+nombre no se puede pintar la agrupación.
+
+**Recomendación**: pedirlos en la entrega B de
+[legacy-export-request.md](legacy-export-request.md). Mientras llegan, importar
+las hijas con `parentId = null` y rellenarlo después (operación idempotente).
+
+### 4.4 Duplicados por `msp`
+
+3 valores de `msp` se repiten y hay 14 entradas para 12 médicos distintos. No
+se puede deduplicar por `msp` sin decidir cuál es la ficha buena.
+
+**Recomendación**: importar por `id` (fuente de verdad), reportar `msp`
+repetido como **aviso** y no fusionar automáticamente. La fusión es una
+decisión de negocio con historia clínica de por medio.
+
+### 4.5 Datos sucios
+
+5 médicos traen espacios o tabuladores al inicio o al final (`"\t1007-…"`,
+`"Dr. "`). Si se copian tal cual, rompen búsquedas y comparaciones.
+
+**Recomendación**: normalizar (recortar y colapsar espacios) en el importador,
+igual que ya hace el de usuarios. No confiar en que el origen venga limpio.
+
+### 4.6 Sin categoría
+
+2 especialidades no tienen ninguna categoría. La pantalla debe tolerar 0
+categorías sin dejar la especialidad fuera del listado.
+
+## 5. Endpoints propuestos en v1
+
+El listado plano actual (`GET /catalog/specialties`) se queda para
+administración. Para la pantalla de inicio hace falta un modelo de lectura que
+evite que la app haga N+1:
+
+```
+GET /catalog/tree
+{
+  "categories": [
+    {
+      "id": "…", "nombre": "…", "fotoNombre": "…",
+      "specialties": [
+        { "id": "…", "nombre": "…", "urlImage": "…", "doctorsCount": 3 }
+      ]
+    }
+  ],
+  "uncategorized": [ { "id": "…", "nombre": "…", "doctorsCount": 0 } ]
+}
+```
+
+- `uncategorized` cubre las especialidades sin categoría.
+- Respuesta pública y cacheable (`Cache-Control` + `ETag`): cambia poco y la
+  piden todos los usuarios al abrir la app.
+- Los médicos se piden aparte con `GET /catalog/doctors?specialtyId=…`, que ya
+  existe y está paginado.
+
+## 6. Plan por fases
+
+1. Pedir la entrega B (tablas planas de catálogo) al equipo legacy.
+2. Revisión profunda del esquema `Category` + `SpecialtyCategory`.
+3. Migración y `db:import:legacy-catalog` con simulación, reporte y
+   normalización, reutilizando el patrón del importador de usuarios.
+4. `GET /catalog/tree` y activación del flag en la app.
+5. Cambio del filtro de visibilidad (4.2), cuando negocio lo confirme.
+
+## 7. Fuera de alcance
+
+Oficinas, horarios, servicios, promociones y afiliación tienen su propio
+contrato pendiente y se migran en la fase de agenda y dinero. No se crean
+columnas «por si acaso»: cada una entra cuando se importa su dato.
+
+## Reproducir el análisis
+
+```powershell
+$r = Invoke-RestMethod 'https://api.medpal.com.ec/app/api/especializacion?filterCountDoctors=true'
+"especialidades: $(@($r.data).Count)"
+"entradas de médico: $(@($r.data.doctores).Count)"
+"activos y visibles: $(@($r.data.doctores | Where-Object { $_.med_activo -and $_.med_visible }).Count)"
+```
+
+No guardar la respuesta en el repositorio: contiene datos personales de médicos.

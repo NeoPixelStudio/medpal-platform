@@ -98,6 +98,10 @@ Reglas deliberadas:
   equivalencias. Un id con formato inválido bloquea el registro.
 - **Créditos**: solo para pacientes. Se exige `>= 0` y máximo dos decimales;
   no se redondea en silencio.
+- **Espacios**: nombres, identificadores y teléfonos se recortan y se colapsan
+  sus espacios internos. El origen trae tabuladores y espacios sobrantes
+  (`"\t1007-…"`, `"Dr. "`) que rompen búsquedas y conciliaciones. El login y el
+  correo no se tocan: se validan tal como vienen.
 
 ## Idempotencia y conflictos
 
