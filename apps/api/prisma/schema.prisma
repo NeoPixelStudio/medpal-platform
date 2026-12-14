@@ -1,0 +1,1264 @@
+// Medpal Platform — esquema de datos v0.1
+// Convenciones:
+// - IDs UUID.
+// - tenant_id en todas las entidades de negocio.
+// - Fechas con timestamptz.
+// - Dinero con Decimal(12,2).
+// - El saldo de créditos es una proyección; el ledger es la fuente de verdad.
+// - El índice único parcial de citas se crea en una migración SQL:
+//   CREATE UNIQUE INDEX ... ON appointments (office_id, start_at)
+//   WHERE status NOT IN ('CANCELLED', 'REJECTED', 'EXPIRED');
+
+generator client {
+  provider = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url = env("DATABASE_URL")
+  extensions = [vector]
+}
+
+// ─────────────────────────────────────────────────────────────
+// Enums
+// ─────────────────────────────────────────────────────────────
+
+enum Role {
+  ROLE_CLI
+  ROLE_MED
+  ROLE_ADMIN
+  ROLE_SUPPORT
+}
+
+enum UserStatus {
+  ACTIVE
+  PENDING
+  SUSPENDED
+  DELETED
+}
+
+enum AppointmentStatus {
+  PENDING_PAYMENT
+  APPROVED
+  CANCELLED
+  REJECTED
+  ATTENDED
+  NO_SHOW
+  EXPIRED
+}
+
+enum AppointmentChannel {
+  APP
+  WEB
+  PHONE
+  DOCTOR
+  ADMIN
+}
+
+enum AppointmentType {
+  CONSULTATION
+  PROCEDURE
+  FOLLOW_UP
+}
+
+enum PaymentProvider {
+  PAYPHONE
+  CASH
+  TRANSFER
+  OTHER
+}
+
+enum PaymentStatus {
+  PENDING
+  AUTHORIZED
+  PAID
+  FAILED
+  REFUNDED
+  CANCELLED
+}
+
+enum CreditMovementType {
+  PURCHASE
+  REFERRAL
+  TRANSFER_IN
+  TRANSFER_OUT
+  APPOINTMENT_USE
+  REFUND
+  ADJUSTMENT
+  EXPIRATION
+}
+
+enum NotificationType {
+  APPOINTMENT
+  CREDITS
+  MEDICINE
+  SYSTEM
+  MARKETING
+}
+
+enum NotificationChannel {
+  PUSH
+  EMAIL
+  SMS
+  WHATSAPP
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_USER
+  RESOLVED
+  CLOSED
+}
+
+enum ActorType {
+  USER
+  AGENT
+  SYSTEM
+  ADMIN
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+enum FeatureFlagScope {
+  GLOBAL
+  TENANT
+  USER
+}
+
+// ─────────────────────────────────────────────────────────────
+// Tenant e identidad
+// ─────────────────────────────────────────────────────────────
+
+model Tenant {
+  id        String    @id @default(uuid()) @db.Uuid
+  slug      String    @unique
+  name      String
+  timezone  String    @default("America/Guayaquil")
+  currency  String    @default("USD")
+  settings  Json      @default("{}")
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+
+  users               User[]
+  clients             Client[]
+  doctors             Doctor[]
+  institutions        Institution[]
+  offices             Office[]
+  specialties         Specialty[]
+  services            Service[]
+  promotions          Promotion[]
+  appointments        Appointment[]
+  payments            Payment[]
+  creditAccounts      CreditAccount[]
+  creditLedger        CreditLedger[]
+  creditPackages      CreditPackage[]
+  creditTransfers     CreditTransfer[]
+  referrals           Referral[]
+  insurances          Insurance[]
+  countries           Country[]
+  medicines           Medicine[]
+  notifications       Notification[]
+  pushTokens          PushToken[]
+  notificationSettings NotificationSetting[]
+  configSettings      ConfigSetting[]
+  news                News[]
+  blogs               Blog[]
+  recommendedSites    RecommendedSite[]
+  terms               Term[]
+  tickets             SupportTicket[]
+  conversations       Conversation[]
+  auditLogs           AuditLog[]
+  outboxEvents        OutboxEvent[]
+  idempotencyKeys     IdempotencyKey[]
+  featureFlags        FeatureFlag[]
+  agentTokens         AgentToken[]
+  toolCalls           ToolCall[]
+  approvals           Approval[]
+  knowledgeDocuments  KnowledgeDocument[]
+  consents            Consent[]
+  dataSubjectRequests DataSubjectRequest[]
+
+  @@map("tenants")
+}
+
+model User {
+  id              String     @id @default(uuid()) @db.Uuid
+  tenantId        String     @db.Uuid
+  login           String
+  email           String?
+  passwordHash    String
+  roles           Role[]     @default([ROLE_CLI])
+  status          UserStatus @default(ACTIVE)
+  emailVerifiedAt DateTime?  @db.Timestamptz(6)
+  lastLoginAt     DateTime?  @db.Timestamptz(6)
+  registerToken   String?
+  langKey         String     @default("es")
+  createdAt       DateTime   @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime   @updatedAt @db.Timestamptz(6)
+  deletedAt       DateTime?  @db.Timestamptz(6)
+
+  tenant              Tenant               @relation(fields: [tenantId], references: [id])
+  client              Client?
+  doctor              Doctor?
+  refreshTokens       RefreshToken[]
+  pushTokens          PushToken[]
+  notifications       Notification[]
+  notificationSetting NotificationSetting?
+  configSetting       ConfigSetting?
+  consents            Consent[]
+  dataSubjectRequests DataSubjectRequest[]
+  approvalsDecided    Approval[]
+
+  @@unique([tenantId, login])
+  @@unique([tenantId, email])
+  @@index([tenantId, status])
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime  @db.Timestamptz(6)
+  revokedAt DateTime? @db.Timestamptz(6)
+  userAgent String?
+  ip        String?
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("refresh_tokens")
+}
+
+model Consent {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @db.Uuid
+  userId     String   @db.Uuid
+  type       String
+  version    String
+  acceptedAt DateTime @default(now()) @db.Timestamptz(6)
+  ip         String?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, type, version])
+  @@index([tenantId, type])
+  @@map("consents")
+}
+
+model DataSubjectRequest {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @db.Uuid
+  userId      String    @db.Uuid
+  type        String
+  status      String    @default("PENDING")
+  requestedAt DateTime  @default(now()) @db.Timestamptz(6)
+  completedAt DateTime? @db.Timestamptz(6)
+  notes       String?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status])
+  @@map("data_subject_requests")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Clientes y médicos
+// ─────────────────────────────────────────────────────────────
+
+model Client {
+  id                     String    @id @default(uuid()) @db.Uuid
+  tenantId               String    @db.Uuid
+  userId                 String    @unique @db.Uuid
+  cedulaIdentidad        String?
+  tituloHonorifico       String?
+  nombres                String
+  apellidos              String
+  fechaNacimiento        DateTime? @db.Date
+  sexo                   String?
+  tipoSangre             String?
+  telefono               String?
+  celular                String?
+  direccion              String?
+  ciudad                 String?
+  pais                   String?
+  nacionalidad           String?
+  instruccion            String?
+  ocupacion              String?
+  estadoCivil            String?
+  fotoNombre             String?
+  peso                   String?
+  talla                  String?
+  alergias               String?
+  datosRelevantes        String?
+  antecedentesFamiliares String?
+  antecedentesPersonales String?
+  descuento              Decimal   @default(0) @db.Decimal(5, 2)
+  referenteId            String?   @db.Uuid
+  referenteCaducidad     DateTime? @db.Timestamptz(6)
+  perfilValido           Boolean   @default(false)
+  primerLogin            Boolean   @default(true)
+  primeraCompra          Boolean   @default(true)
+  nuevasTransacciones    Boolean   @default(false)
+  createdAt              DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt              DateTime  @updatedAt @db.Timestamptz(6)
+  deletedAt              DateTime? @db.Timestamptz(6)
+
+  tenant             Tenant              @relation(fields: [tenantId], references: [id])
+  user               User                @relation(fields: [userId], references: [id])
+  referrer           Client?             @relation("ClientReferrals", fields: [referenteId], references: [id])
+  referrals          Client[]            @relation("ClientReferrals")
+  creditAccount      CreditAccount?
+  creditLedger       CreditLedger[]
+  transfersOut       CreditTransfer[]    @relation("TransferFrom")
+  transfersIn        CreditTransfer[]    @relation("TransferTo")
+  referralsMade      Referral[]          @relation("Referrer")
+  referralsReceived  Referral[]          @relation("Referred")
+  clientInsurances   ClientInsurance[]
+  clientSpecialties  ClientSpecialty[]
+  favoriteDoctors    FavoriteDoctor[]
+  favoriteInstitutions FavoriteInstitution[]
+  doctorRecommendations DoctorRecommendation[]
+  medicines          Medicine[]
+  appointments       Appointment[]
+  payments           Payment[]
+  conversations      Conversation[]
+  tickets            SupportTicket[]
+
+  @@unique([tenantId, cedulaIdentidad])
+  @@index([tenantId, apellidos, nombres])
+  @@index([tenantId, celular])
+  @@map("clients")
+}
+
+model Doctor {
+  id                    String    @id @default(uuid()) @db.Uuid
+  tenantId              String    @db.Uuid
+  userId                String    @unique @db.Uuid
+  tituloHonorifico      String?
+  nombres               String
+  apellidos             String
+  msp                   String?
+  acess                 String?
+  declaracionProfesional String?
+  practicaDesde         DateTime? @db.Date
+  numeroTelefono        String?
+  medActivo             Boolean   @default(true)
+  medVisible            Boolean   @default(true)
+  fotoNombre            String?
+  payphoneAccountType   String?
+  payphoneIdentifier    String?
+  promocionesCreadas    Int       @default(0)
+  recomendaciones       Int       @default(0)
+  createdAt             DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @db.Timestamptz(6)
+  deletedAt             DateTime? @db.Timestamptz(6)
+
+  tenant             Tenant               @relation(fields: [tenantId], references: [id])
+  user               User                 @relation(fields: [userId], references: [id])
+  offices            Office[]
+  doctorSpecialties  DoctorSpecialty[]
+  services           Service[]
+  promotions         Promotion[]
+  appointments       Appointment[]
+  recommendations    DoctorRecommendation[]
+  favoriteOf         FavoriteDoctor[]
+
+  @@index([tenantId, apellidos, nombres])
+  @@index([tenantId, medVisible, medActivo])
+  @@map("doctors")
+}
+
+model DoctorRecommendation {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  doctorId  String   @db.Uuid
+  clientId  String   @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  doctor Doctor @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@unique([doctorId, clientId])
+  @@index([tenantId, doctorId])
+  @@map("doctor_recommendations")
+}
+
+model FavoriteDoctor {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  clientId  String   @db.Uuid
+  doctorId  String   @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  doctor Doctor @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, doctorId])
+  @@index([tenantId, clientId])
+  @@map("favorite_doctors")
+}
+
+model FavoriteInstitution {
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String   @db.Uuid
+  clientId      String   @db.Uuid
+  institutionId String   @db.Uuid
+  createdAt     DateTime @default(now()) @db.Timestamptz(6)
+
+  client      Client      @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, institutionId])
+  @@index([tenantId, clientId])
+  @@map("favorite_institutions")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Instituciones, oficinas y catálogo
+// ─────────────────────────────────────────────────────────────
+
+model Institution {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @db.Uuid
+  nombre     String
+  telefono   String?
+  logoImg    String?
+  direccion  String?
+  ciudad     String?
+  pais       String?
+  latitud    Decimal?  @db.Decimal(10, 7)
+  longitud   Decimal?  @db.Decimal(10, 7)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime  @updatedAt @db.Timestamptz(6)
+  deletedAt  DateTime? @db.Timestamptz(6)
+
+  tenant     Tenant                 @relation(fields: [tenantId], references: [id])
+  offices    Office[]
+  favoriteOf FavoriteInstitution[]
+
+  @@index([tenantId, nombre])
+  @@map("institutions")
+}
+
+model Office {
+  id                       String    @id @default(uuid()) @db.Uuid
+  tenantId                 String    @db.Uuid
+  doctorId                 String?   @db.Uuid
+  institutionId            String?   @db.Uuid
+  nombre                   String
+  direccion                String?
+  ciudad                   String?
+  provincia                String?
+  pais                     String?
+  codigoZip                String?
+  referenciasFisicas       String?
+  latitud                  Decimal?  @db.Decimal(10, 7)
+  longitud                 Decimal?  @db.Decimal(10, 7)
+  costoConsulta            Decimal   @default(0) @db.Decimal(12, 2)
+  costoPrimeraConsulta     Decimal?  @db.Decimal(12, 2)
+  tiempoPorClienteMinutos  Int       @default(30)
+  afiliacion               Boolean   @default(false)
+  pagoReservaHabilitacion  Boolean   @default(false)
+  comunPlace               Boolean   @default(false)
+  laboratoristaId          String?   @db.Uuid
+  secretariaId             String?   @db.Uuid
+  createdAt                DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt                DateTime  @updatedAt @db.Timestamptz(6)
+  deletedAt                DateTime? @db.Timestamptz(6)
+
+  tenant            Tenant             @relation(fields: [tenantId], references: [id])
+  doctor            Doctor?            @relation(fields: [doctorId], references: [id])
+  institution       Institution?       @relation(fields: [institutionId], references: [id])
+  schedules         Schedule[]
+  officeServices    OfficeService[]
+  officeSpecialties OfficeSpecialty[]
+  appointments      Appointment[]
+
+  @@index([tenantId, doctorId])
+  @@index([tenantId, institutionId])
+  @@index([tenantId, ciudad])
+  @@map("offices")
+}
+
+model Specialty {
+  id        String    @id @default(uuid()) @db.Uuid
+  tenantId  String    @db.Uuid
+  nombre    String
+  urlImage  String?
+  parentId  String?   @db.Uuid
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+
+  tenant            Tenant             @relation(fields: [tenantId], references: [id])
+  parent            Specialty?         @relation("SpecialtyTree", fields: [parentId], references: [id])
+  children          Specialty[]        @relation("SpecialtyTree")
+  doctorSpecialties DoctorSpecialty[]
+  officeSpecialties OfficeSpecialty[]
+  clientSpecialties ClientSpecialty[]
+  promotions        Promotion[]
+  appointments      Appointment[]
+
+  @@unique([tenantId, nombre])
+  @@index([tenantId, parentId])
+  @@map("specialties")
+}
+
+model DoctorSpecialty {
+  id          String   @id @default(uuid()) @db.Uuid
+  doctorId    String   @db.Uuid
+  specialtyId String   @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  doctor    Doctor    @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  specialty Specialty @relation(fields: [specialtyId], references: [id], onDelete: Cascade)
+
+  @@unique([doctorId, specialtyId])
+  @@index([specialtyId])
+  @@map("doctor_specialties")
+}
+
+model OfficeSpecialty {
+  id          String   @id @default(uuid()) @db.Uuid
+  officeId    String   @db.Uuid
+  specialtyId String   @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  office    Office    @relation(fields: [officeId], references: [id], onDelete: Cascade)
+  specialty Specialty @relation(fields: [specialtyId], references: [id], onDelete: Cascade)
+
+  @@unique([officeId, specialtyId])
+  @@index([specialtyId])
+  @@map("office_specialties")
+}
+
+model ClientSpecialty {
+  id          String   @id @default(uuid()) @db.Uuid
+  clientId    String   @db.Uuid
+  specialtyId String   @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  client    Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  specialty Specialty @relation(fields: [specialtyId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, specialtyId])
+  @@index([specialtyId])
+  @@map("client_specialties")
+}
+
+model Service {
+  id                  String    @id @default(uuid()) @db.Uuid
+  tenantId            String    @db.Uuid
+  doctorId            String    @db.Uuid
+  nombre              String
+  precio              Decimal   @default(0) @db.Decimal(12, 2)
+  descuentoValor      Decimal?  @db.Decimal(5, 2)
+  descuentoInicio     DateTime? @db.Timestamptz(6)
+  descuentoFin        DateTime? @db.Timestamptz(6)
+  descuentoInicioTz   String?
+  descuentoFinTz      String?
+  promocionDetalles   String?
+  backgroundColor     String?
+  createdAt           DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime  @updatedAt @db.Timestamptz(6)
+  deletedAt           DateTime? @db.Timestamptz(6)
+
+  tenant         Tenant          @relation(fields: [tenantId], references: [id])
+  doctor         Doctor          @relation(fields: [doctorId], references: [id])
+  officeServices OfficeService[]
+  appointments   Appointment[]
+
+  @@index([tenantId, doctorId])
+  @@map("services")
+}
+
+model OfficeService {
+  id        String   @id @default(uuid()) @db.Uuid
+  officeId  String   @db.Uuid
+  serviceId String   @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  office  Office  @relation(fields: [officeId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@unique([officeId, serviceId])
+  @@index([serviceId])
+  @@map("office_services")
+}
+
+model Promotion {
+  id             String    @id @default(uuid()) @db.Uuid
+  tenantId       String    @db.Uuid
+  specialtyId    String?   @db.Uuid
+  doctorId       String?   @db.Uuid
+  nombre         String
+  descripcion    String?
+  descuentoValor Decimal   @default(0) @db.Decimal(5, 2)
+  inicio         DateTime  @db.Timestamptz(6)
+  fin            DateTime  @db.Timestamptz(6)
+  activo         Boolean   @default(true)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(6)
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id])
+  specialty Specialty? @relation(fields: [specialtyId], references: [id])
+  doctor    Doctor?    @relation(fields: [doctorId], references: [id])
+
+  @@index([tenantId, activo, inicio, fin])
+  @@index([specialtyId])
+  @@map("promotions")
+}
+
+model Schedule {
+  id          String   @id @default(uuid()) @db.Uuid
+  officeId    String   @db.Uuid
+  dayOfWeek   Int
+  startTime   String
+  endTime     String
+  slotMinutes Int      @default(30)
+  capacity    Int      @default(1)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  office Office @relation(fields: [officeId], references: [id], onDelete: Cascade)
+
+  @@index([officeId, dayOfWeek, active])
+  @@map("schedules")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Citas
+// ─────────────────────────────────────────────────────────────
+
+model Appointment {
+  id                   String            @id @default(uuid()) @db.Uuid
+  tenantId             String            @db.Uuid
+  officeId             String            @db.Uuid
+  clientId             String            @db.Uuid
+  doctorId             String            @db.Uuid
+  serviceId            String?           @db.Uuid
+  specialtyId          String?           @db.Uuid
+  startAt              DateTime          @db.Timestamptz(6)
+  endAt                DateTime          @db.Timestamptz(6)
+  reservedAt           DateTime          @default(now()) @db.Timestamptz(6)
+  channel              AppointmentChannel @default(APP)
+  status               AppointmentStatus @default(PENDING_PAYMENT)
+  type                 AppointmentType   @default(CONSULTATION)
+  price                Decimal           @default(0) @db.Decimal(12, 2)
+  discount             Decimal           @default(0) @db.Decimal(12, 2)
+  creditsUsed          Decimal           @default(0) @db.Decimal(12, 2)
+  phoneNumber          String?
+  thirdPartyDocument   String?
+  thirdPartyName       String?
+  paymentDeadlineAt    DateTime?         @db.Timestamptz(6)
+  attended             Boolean           @default(false)
+  rescheduleCount      Int               @default(0)
+  available            Boolean           @default(true)
+  unavailabilityReason String?
+  createdByUserId      String?           @db.Uuid
+  idempotencyKey       String?           @unique
+  createdAt            DateTime          @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime          @updatedAt @db.Timestamptz(6)
+
+  tenant        Tenant                   @relation(fields: [tenantId], references: [id])
+  office        Office                   @relation(fields: [officeId], references: [id])
+  client        Client                   @relation(fields: [clientId], references: [id])
+  doctor        Doctor                   @relation(fields: [doctorId], references: [id])
+  service       Service?                 @relation(fields: [serviceId], references: [id])
+  specialty     Specialty?               @relation(fields: [specialtyId], references: [id])
+  payment       Payment?
+  statusHistory AppointmentStatusHistory[]
+
+  /// Ver migración SQL: índice único parcial (office_id, start_at)
+  /// WHERE status NOT IN ('CANCELLED','REJECTED','EXPIRED').
+  @@index([tenantId, officeId, startAt])
+  @@index([tenantId, clientId, startAt])
+  @@index([tenantId, doctorId, startAt])
+  @@index([tenantId, status, startAt])
+  @@index([tenantId, status, paymentDeadlineAt])
+  @@map("appointments")
+}
+
+model AppointmentStatusHistory {
+  id            String            @id @default(uuid()) @db.Uuid
+  appointmentId String            @db.Uuid
+  fromStatus    AppointmentStatus?
+  toStatus      AppointmentStatus
+  reason        String?
+  actorType     ActorType         @default(SYSTEM)
+  actorId       String?           @db.Uuid
+  createdAt     DateTime          @default(now()) @db.Timestamptz(6)
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+
+  @@index([appointmentId, createdAt])
+  @@map("appointment_status_history")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Pagos
+// ─────────────────────────────────────────────────────────────
+
+model Payment {
+  id                    String           @id @default(uuid()) @db.Uuid
+  tenantId              String           @db.Uuid
+  appointmentId         String?          @unique @db.Uuid
+  clientId              String           @db.Uuid
+  provider              PaymentProvider  @default(PAYPHONE)
+  providerTransactionId String?          @unique
+  idempotencyKey        String           @unique
+  amount                Decimal          @db.Decimal(12, 2)
+  currency              String           @default("USD")
+  status                PaymentStatus    @default(PENDING)
+  paymentInfo           String?
+  rawPayload            Json?
+  paidAt                DateTime?        @db.Timestamptz(6)
+  refundedAt            DateTime?        @db.Timestamptz(6)
+  createdAt             DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime         @updatedAt @db.Timestamptz(6)
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id])
+  appointment Appointment? @relation(fields: [appointmentId], references: [id])
+  client      Client       @relation(fields: [clientId], references: [id])
+
+  @@index([tenantId, clientId, createdAt])
+  @@index([tenantId, status])
+  @@map("payments")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Créditos y referidos
+// ─────────────────────────────────────────────────────────────
+
+model CreditAccount {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  clientId  String   @unique @db.Uuid
+  balance   Decimal  @default(0) @db.Decimal(12, 2)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  tenant Tenant         @relation(fields: [tenantId], references: [id])
+  client Client         @relation(fields: [clientId], references: [id])
+  ledger CreditLedger[]
+
+  @@index([tenantId, balance])
+  @@map("credit_accounts")
+}
+
+model CreditLedger {
+  id                 String             @id @default(uuid()) @db.Uuid
+  tenantId           String             @db.Uuid
+  clientId           String             @db.Uuid
+  accountId          String             @db.Uuid
+  type               CreditMovementType
+  amount             Decimal            @db.Decimal(12, 2)
+  balanceAfter       Decimal            @db.Decimal(12, 2)
+  referenceType      String?
+  referenceId        String?
+  description        String?
+  createdByActorType ActorType          @default(SYSTEM)
+  createdByActorId   String?            @db.Uuid
+  createdAt          DateTime           @default(now()) @db.Timestamptz(6)
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id])
+  client        Client         @relation(fields: [clientId], references: [id])
+  account       CreditAccount  @relation(fields: [accountId], references: [id])
+
+  // `referenceType`/`referenceId` apuntan a cualquier agregado (cita, pago,
+  // transferencia). No se declara relación para no atar el ledger a una tabla.
+  @@index([tenantId, clientId, createdAt])
+  @@index([referenceType, referenceId])
+  @@map("credit_ledger")
+}
+
+model CreditPackage {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  name      String
+  credits   Int
+  price     Decimal  @db.Decimal(12, 2)
+  saving    Decimal? @db.Decimal(12, 2)
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, active, sortOrder])
+  @@map("credit_packages")
+}
+
+model CreditTransfer {
+  id             String   @id @default(uuid()) @db.Uuid
+  tenantId       String   @db.Uuid
+  fromClientId   String   @db.Uuid
+  toClientId     String   @db.Uuid
+  amount         Decimal  @db.Decimal(12, 2)
+  status         String   @default("COMPLETED")
+  idempotencyKey String   @unique
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+
+  tenant     Tenant @relation(fields: [tenantId], references: [id])
+  fromClient Client @relation("TransferFrom", fields: [fromClientId], references: [id])
+  toClient   Client @relation("TransferTo", fields: [toClientId], references: [id])
+
+  @@index([tenantId, fromClientId, createdAt])
+  @@index([tenantId, toClientId, createdAt])
+  @@map("credit_transfers")
+}
+
+model Referral {
+  id               String    @id @default(uuid()) @db.Uuid
+  tenantId         String    @db.Uuid
+  referrerClientId String    @db.Uuid
+  referredClientId String    @db.Uuid
+  status           String    @default("PENDING")
+  rewardCredits    Decimal   @default(0) @db.Decimal(12, 2)
+  expiresAt        DateTime? @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(6)
+
+  tenant         Tenant @relation(fields: [tenantId], references: [id])
+  referrerClient Client @relation("Referrer", fields: [referrerClientId], references: [id])
+  referredClient Client @relation("Referred", fields: [referredClientId], references: [id])
+
+  @@unique([referrerClientId, referredClientId])
+  @@index([tenantId, status])
+  @@map("referrals")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Seguros, países, medicamentos
+// ─────────────────────────────────────────────────────────────
+
+model Insurance {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  nombre    String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  tenant          Tenant            @relation(fields: [tenantId], references: [id])
+  clientInsurances ClientInsurance[]
+
+  @@unique([tenantId, nombre])
+  @@map("insurances")
+}
+
+model ClientInsurance {
+  id            String  @id @default(uuid()) @db.Uuid
+  clientId      String  @db.Uuid
+  insuranceId   String  @db.Uuid
+  policyNumber  String?
+
+  client    Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  insurance Insurance @relation(fields: [insuranceId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, insuranceId])
+  @@map("client_insurances")
+}
+
+model Country {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  nombre    String
+  isoCode   String?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, nombre])
+  @@map("countries")
+}
+
+model Medicine {
+  id                  String    @id @default(uuid()) @db.Uuid
+  tenantId            String    @db.Uuid
+  clientId            String    @db.Uuid
+  nombre              String
+  fechaInicioUso      DateTime? @db.Timestamptz(6)
+  diasUso             Int?
+  frecuenciaUsoHoras  Int?
+  horasDiarias        Json?
+  createdAt           DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime  @updatedAt @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, clientId])
+  @@map("medicines")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Notificaciones y configuración
+// ─────────────────────────────────────────────────────────────
+
+model Notification {
+  id        String              @id @default(uuid()) @db.Uuid
+  tenantId  String              @db.Uuid
+  userId    String              @db.Uuid
+  type      NotificationType
+  channel   NotificationChannel
+  title     String
+  body      String
+  data      Json?
+  readAt    DateTime?           @db.Timestamptz(6)
+  sentAt    DateTime?           @db.Timestamptz(6)
+  createdAt DateTime            @default(now()) @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, userId, createdAt])
+  @@index([tenantId, channel, sentAt])
+  @@map("notifications")
+}
+
+model PushToken {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @db.Uuid
+  userId     String   @db.Uuid
+  token      String   @unique
+  platform   String
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  lastSeenAt DateTime @default(now()) @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, userId])
+  @@map("push_tokens")
+}
+
+model NotificationSetting {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  userId    String   @unique @db.Uuid
+  settings  Json     @default("{}")
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification_settings")
+}
+
+model ConfigSetting {
+  id                  String   @id @default(uuid()) @db.Uuid
+  tenantId            String   @db.Uuid
+  userId              String   @unique @db.Uuid
+  appointmentViewMode String   @default("list")
+  settings            Json     @default("{}")
+  updatedAt           DateTime @updatedAt @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("config_settings")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Contenido
+// ─────────────────────────────────────────────────────────────
+
+model News {
+  id                     String    @id @default(uuid()) @db.Uuid
+  tenantId               String    @db.Uuid
+  titulo                 String
+  subtitulo              String?
+  imgUrl                 String?
+  contenidoIntroductorio String?
+  contenido              String
+  publishedAt            DateTime? @db.Timestamptz(6)
+  createdAt              DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt              DateTime  @updatedAt @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, publishedAt])
+  @@map("news")
+}
+
+model Blog {
+  id                     String    @id @default(uuid()) @db.Uuid
+  tenantId               String    @db.Uuid
+  titulo                 String
+  subtitulo              String?
+  imgUrl                 String?
+  contenidoIntroductorio String?
+  contenido              String
+  publishedAt            DateTime? @db.Timestamptz(6)
+  createdAt              DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt              DateTime  @updatedAt @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, publishedAt])
+  @@map("blogs")
+}
+
+model RecommendedSite {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @db.Uuid
+  nombre      String
+  url         String
+  descripcion String?
+  logoUrl     String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, active])
+  @@map("recommended_sites")
+}
+
+model Term {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @db.Uuid
+  slug        String
+  title       String
+  content     String
+  version     String    @default("1.0")
+  publishedAt DateTime? @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, slug, version])
+  @@map("terms")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Soporte y agentes
+// ─────────────────────────────────────────────────────────────
+
+model SupportTicket {
+  id          String       @id @default(uuid()) @db.Uuid
+  tenantId    String       @db.Uuid
+  clientId    String?      @db.Uuid
+  userId      String?      @db.Uuid
+  subject     String
+  description String
+  status      TicketStatus @default(OPEN)
+  priority    String       @default("NORMAL")
+  assignedTo  String?      @db.Uuid
+  createdAt   DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime     @updatedAt @db.Timestamptz(6)
+  closedAt    DateTime?    @db.Timestamptz(6)
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id])
+  client        Client?        @relation(fields: [clientId], references: [id])
+  conversations Conversation[]
+
+  @@index([tenantId, status, createdAt])
+  @@map("support_tickets")
+}
+
+model Conversation {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  ticketId  String?  @db.Uuid
+  clientId  String?  @db.Uuid
+  channel   String   @default("APP")
+  status    String   @default("OPEN")
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  tenant   Tenant         @relation(fields: [tenantId], references: [id])
+  ticket   SupportTicket? @relation(fields: [ticketId], references: [id])
+  client   Client?        @relation(fields: [clientId], references: [id])
+  messages Message[]
+
+  @@index([tenantId, status, updatedAt])
+  @@map("conversations")
+}
+
+model Message {
+  id             String   @id @default(uuid()) @db.Uuid
+  conversationId String   @db.Uuid
+  role           String
+  content        String
+  toolCalls      Json?
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+model AgentToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @db.Uuid
+  name       String
+  tokenHash  String    @unique
+  scopes     String[]
+  mode       String    @default("readonly")
+  expiresAt  DateTime? @db.Timestamptz(6)
+  revokedAt  DateTime? @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(6)
+  lastUsedAt DateTime? @db.Timestamptz(6)
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id])
+  toolCalls ToolCall[]
+
+  @@index([tenantId, revokedAt])
+  @@map("agent_tokens")
+}
+
+model ToolCall {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @db.Uuid
+  agentTokenId String?  @db.Uuid
+  toolName     String
+  input        Json
+  output       Json?
+  status       String   @default("OK")
+  risk         String
+  durationMs   Int?
+  traceId      String?
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+
+  tenant     Tenant      @relation(fields: [tenantId], references: [id])
+  agentToken AgentToken? @relation(fields: [agentTokenId], references: [id])
+  approval   Approval?
+
+  @@index([tenantId, toolName, createdAt])
+  @@index([traceId])
+  @@map("tool_calls")
+}
+
+model Approval {
+  id               String         @id @default(uuid()) @db.Uuid
+  tenantId         String         @db.Uuid
+  toolCallId       String?        @unique @db.Uuid
+  action           String
+  payload          Json
+  status           ApprovalStatus @default(PENDING)
+  decidedByUserId  String?        @db.Uuid
+  decidedAt        DateTime?      @db.Timestamptz(6)
+  reason           String?
+  createdAt        DateTime       @default(now()) @db.Timestamptz(6)
+
+  tenant     Tenant    @relation(fields: [tenantId], references: [id])
+  toolCall   ToolCall? @relation(fields: [toolCallId], references: [id])
+  decidedBy  User?     @relation(fields: [decidedByUserId], references: [id])
+
+  @@index([tenantId, status, createdAt])
+  @@map("approvals")
+}
+
+model KnowledgeDocument {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  title     String
+  source    String
+  content   String
+  metadata  Json?
+  embedding Unsupported("vector(1536)")?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, source])
+  @@map("knowledge_documents")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Infraestructura de aplicación
+// ─────────────────────────────────────────────────────────────
+
+model AuditLog {
+  id           String    @id @default(uuid()) @db.Uuid
+  tenantId     String?   @db.Uuid
+  actorType    ActorType
+  actorId      String?   @db.Uuid
+  action       String
+  resourceType String
+  resourceId   String?
+  before       Json?
+  after        Json?
+  ip           String?
+  userAgent    String?
+  traceId      String?
+  createdAt    DateTime  @default(now()) @db.Timestamptz(6)
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, resourceType, resourceId, createdAt])
+  @@index([traceId])
+  @@map("audit_logs")
+}
+
+model OutboxEvent {
+  id            String    @id @default(uuid()) @db.Uuid
+  tenantId      String?   @db.Uuid
+  type          String
+  aggregateType String
+  aggregateId   String
+  payload       Json
+  status        String    @default("PENDING")
+  attempts      Int       @default(0)
+  availableAt   DateTime  @default(now()) @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(6)
+  processedAt   DateTime? @db.Timestamptz(6)
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id])
+
+  @@index([status, availableAt])
+  @@index([tenantId, type, createdAt])
+  @@map("outbox_events")
+}
+
+model IdempotencyKey {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @db.Uuid
+  key         String
+  scope       String
+  requestHash String
+  response    Json?
+  status      String   @default("IN_PROGRESS")
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  expiresAt   DateTime @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, scope, key])
+  @@map("idempotency_keys")
+}
+
+model FeatureFlag {
+  id          String           @id @default(uuid()) @db.Uuid
+  tenantId    String?          @db.Uuid
+  key         String
+  description String?
+  enabled     Boolean          @default(false)
+  scope       FeatureFlagScope @default(TENANT)
+  rules       Json?
+  createdAt   DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime         @updatedAt @db.Timestamptz(6)
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, key])
+  @@index([key, enabled])
+  @@map("feature_flags")
+}

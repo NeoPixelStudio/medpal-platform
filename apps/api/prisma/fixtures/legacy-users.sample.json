@@ -1,0 +1,72 @@
+{
+  "source": "medpal-legacy (fixture sintética, sin datos reales)",
+  "exportedAt": "2026-12-14T00:00:00.000Z",
+  "tenant": "medpal",
+  "users": [
+    {
+      "id": "00000000-0000-0000-0000-0000000f0001",
+      "login": "1710000001",
+      "email": "paciente.uno@example.com",
+      "passwordHash": "$2a$12$GW.YWY.m/T6iMzgCU8kl5eDFHE4JaonZzetCGbKlwLW1SHBh/Y5E2",
+      "roles": "ROLE_CLI",
+      "cuentaActiva": true,
+      "createdAt": "2021-03-04T05:00:00.000Z",
+      "cliente": {
+        "id": "00000000-0000-0000-0000-0000000f1001",
+        "nombres": "Paciente",
+        "apellidos": "Uno",
+        "cedula": "1710000001",
+        "celular": "0990000001",
+        "ciudad": "Quito",
+        "pais": "Ecuador",
+        "perfilValido": true,
+        "primerLogin": false,
+        "primeraCompra": true,
+        "totalCreditos": 6
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000f0002",
+      "login": "paciente.dos",
+      "email": null,
+      "passwordHash": "$2a$12$GW.YWY.m/T6iMzgCU8kl5eDFHE4JaonZzetCGbKlwLW1SHBh/Y5E2",
+      "roles": ["ROLE_CLI"],
+      "cuentaActiva": false,
+      "cliente": {
+        "id": "00000000-0000-0000-0000-0000000f1002",
+        "nombres": "Paciente",
+        "apellidos": "Dos",
+        "cedula": "1710000002",
+        "totalCreditos": 0
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000f0003",
+      "login": "dr.demo",
+      "email": "dr.demo@example.com",
+      "passwordHash": "$2a$12$GW.YWY.m/T6iMzgCU8kl5eDFHE4JaonZzetCGbKlwLW1SHBh/Y5E2",
+      "roles": "ROLE_MED",
+      "doctor": {
+        "id": "00000000-0000-0000-0000-0000000f2001",
+        "nombres": "Médico",
+        "apellidos": "Demo",
+        "msp": "MSP-0000",
+        "medActivo": true,
+        "medVisible": true
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000f0004",
+      "login": "registro.invalido",
+      "email": "invalido@example.com",
+      "passwordHash": "texto-plano-no-valido",
+      "roles": "ROLE_CLI",
+      "cliente": {
+        "nombres": "Sin",
+        "apellidos": "Hash",
+        "cedula": "1710000004",
+        "totalCreditos": 0
+      }
+    }
+  ]
+}

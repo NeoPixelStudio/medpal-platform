@@ -1,0 +1,34 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: medpal-postgres
+    environment:
+      POSTGRES_USER: medpal
+      POSTGRES_PASSWORD: medpal
+      POSTGRES_DB: medpal
+    ports:
+      - "5432:5432"
+    volumes:
+      - medpal_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U medpal -d medpal"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: medpal-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - medpal_redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  medpal_pgdata:
+  medpal_redis:

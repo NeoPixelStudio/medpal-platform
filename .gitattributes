@@ -1,0 +1,11 @@
+# El repo usa LF (ver .editorconfig); el CI corre en Linux.
+* text=auto eol=lf
+
+# Binarios
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary

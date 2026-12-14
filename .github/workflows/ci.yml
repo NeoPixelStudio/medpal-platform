@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Lint, build, tests y smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: medpal
+          POSTGRES_PASSWORD: medpal
+          POSTGRES_DB: medpal
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U medpal -d medpal"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    env:
+      NODE_ENV: development
+      PORT: '4000'
+      API_PUBLIC_URL: http://localhost:4000
+      DATABASE_URL: postgresql://medpal:medpal@localhost:5432/medpal?schema=public
+      REDIS_URL: redis://localhost:6379
+      # Secretos solo para CI; nunca se reutilizan fuera de este job.
+      JWT_ACCESS_SECRET: ci-access-secret-4f8a2c9d1e6b7a3f5c0d
+      JWT_REFRESH_SECRET: ci-refresh-secret-9b2e7d4c1a8f6e3d0c5b
+      JWT_ACCESS_TTL: 15m
+      JWT_REFRESH_TTL: 30d
+      DEFAULT_TENANT_SLUG: medpal
+      ENABLE_INPROCESS_JOBS: 'false'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Generar cliente Prisma
+        run: npm run db:generate
+
+      - name: Lint (typecheck)
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+      - name: Pruebas unitarias
+        run: npm test
+
+      - name: Validar esquema Prisma
+        run: npm run db:validate -w @medpal/api
+
+      - name: Verificar que el contrato OpenAPI está al día
+        run: |
+          npm run openapi:export
+          git diff --exit-code -- openapi/
+
+      - name: Aplicar migraciones
+        run: npm run db:migrate -w @medpal/api
+
+      - name: Cargar datos demo
+        run: npm run db:seed
+
+      - name: Importar usuarios legacy (fixture)
+        run: npm run db:import:legacy -- --file apps/api/prisma/fixtures/legacy-users.sample.json --limit 3 --apply
+
+      - name: Smoke test
+        env:
+          SMOKE_IMPORTED_USER: '1710000001'
+          SMOKE_IMPORTED_BALANCE: '6'
+        run: |
+          node apps/api/dist/main.js > api.log 2>&1 &
+          node scripts/wait-for-api.mjs
+          node scripts/smoke.mjs
+
+      - name: Log de la API si algo falló
+        if: failure()
+        run: cat api.log || true

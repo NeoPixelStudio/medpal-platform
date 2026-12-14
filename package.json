@@ -1,0 +1,27 @@
+{
+  "name": "medpal-platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Plataforma Medpal: API v1, SDK, Agent Gateway y artefactos de arquitectura.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @medpal/api",
+    "dev:agent": "npm run dev -w @medpal/agent-gateway",
+    "build": "npm run build --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "db:generate": "npm run db:generate -w @medpal/api",
+    "db:migrate": "npm run db:migrate -w @medpal/api",
+    "db:seed": "npm run db:seed -w @medpal/api",
+    "db:import:legacy": "npm run db:import:legacy -w @medpal/api --",
+    "smoke": "node scripts/smoke.mjs",
+    "wait:api": "node scripts/wait-for-api.mjs",
+    "openapi:lint": "npx @redocly/cli lint openapi/openapi.yaml"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
