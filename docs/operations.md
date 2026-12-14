@@ -91,9 +91,9 @@ créditos, saldo y cancelación con reembolso. Falla con código distinto de cer
 no cuadra, así que sirve como puerta de despliegue.
 
 El workflow `.github/workflows/ci.yml` levanta PostgreSQL (`pgvector`) y Redis como
-servicios y ejecuta lint, build, pruebas, validación del esquema, detección de deriva
-del OpenAPI, migraciones, seed, importación del fixture legacy y el smoke test en cada
-push y pull request.
+servicios y ejecuta lint, build, pruebas, validación del esquema, verificación de
+codificación (sin BOM), detección de deriva del OpenAPI, migraciones, seed,
+importación del fixture legacy y el smoke test en cada push y pull request.
 
 ## Checklist de despliegue
 

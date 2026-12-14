@@ -171,7 +171,8 @@ ventana de mantenimiento.
 
 El CI aplica el fixture (`--limit 3 --apply`) sobre PostgreSQL real y el smoke
 test inicia sesión con `1710000001`, verifica el rol y comprueba que el saldo
-importado sea 6. Ese es el camino que se debe replicar en staging.
+importado sea 6. Ya está en verde, así que ese es el camino verificado que se
+debe replicar en staging con el export real.
 
 Criterio de aceptación para activar `auth`: 100 % de los usuarios activos
 importados sin conflictos, y una muestra de paciente, médico y soporte inicia

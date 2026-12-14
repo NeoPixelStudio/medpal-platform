@@ -25,7 +25,7 @@ Total orientativo: **5-6 meses** con 2-4 personas. Ajustar según equipo y alcan
 - [x] Pruebas unitarias (API y SDK) y smoke test.
 - [x] Integración del SDK en `appMedpal` con feature flags (apagado).
 - [x] Importación de usuarios legacy (script, fixture y verificación en CI).
-- [x] CI configurado (lint, build, tests, contrato, migración, seed, importación y smoke) — pendiente el primer run real en GitHub.
+- [x] CI en verde en GitHub: lint, build, pruebas, contrato, codificación, migración, seed, importación del fixture y smoke.
 - [ ] Entornos de staging y producción.
 - [ ] ApiClient en la app (fachada lista; falta activar módulos).
 - [ ] Migración de `auth` con usuarios reales.

@@ -21,7 +21,11 @@ Fase 1 (núcleo) y buena parte de la fase 2 (agenda y dinero) implementadas:
 | RLS y worker de colas | ⏳ pendiente |
 | Migración del frontend | 🟡 base integrada |
 
-> Verificación en esta máquina: `npm run lint`, `npm run build` y `npm test` pasan en los paquetes (43 pruebas), el esquema Prisma valida y el OpenAPI se exporta. **No** se pudo levantar PostgreSQL aquí porque el entorno no tiene Docker ni un servicio local; el CI sí lo hace en cada push (migración + seed + smoke HTTP).
+> Verificación: `npm run lint`, `npm run build` y `npm test` pasan en los paquetes
+> (67 pruebas), el esquema Prisma valida y el OpenAPI se exporta sin deriva.
+> En local no hay PostgreSQL (ni Docker), así que la migración real, el seed, la
+> importación del fixture y el smoke HTTP se validan en el CI de GitHub en cada
+> push: [NeoPixelStudio/medpal-platform](https://github.com/NeoPixelStudio/medpal-platform/actions).
 
 ## Estructura
 
