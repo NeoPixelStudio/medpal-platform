@@ -148,6 +148,19 @@ paths:
       summary: Listado de especialidades
       tags: &a3
         - Catalog
+  /api/v1/catalog/tree:
+    get:
+      operationId: CatalogController_getTree
+      parameters: []
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+      summary: Árbol de categorías y especialidades para la pantalla de inicio
+      tags: *a3
   /api/v1/catalog/specialties/{id}:
     get:
       operationId: CatalogController_getSpecialty

@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { money } from '../../common/money';
 import { paged, resolvePagination } from '../../common/pagination';
 import { PrismaService } from '../../prisma/prisma.service';
+import { buildCatalogTree } from './catalog-tree';
 import type {
   DoctorQueryDto,
   InstitutionQueryDto,
@@ -46,6 +47,50 @@ export class CatalogService {
       select: { id: true, nombre: true, urlImage: true, parentId: true },
     });
     return { items };
+  }
+
+  /**
+   * Árbol de categorías y especialidades para la pantalla de inicio.
+   * Una sola consulta por bloque: nada de N+1.
+   */
+  async getTree(tenantId: string) {
+    const [categories, uncategorized] = await this.prisma.$transaction([
+      this.prisma.category.findMany({
+        where: { tenantId, deletedAt: null },
+        orderBy: [{ orden: 'asc' }, { nombre: 'asc' }],
+        select: {
+          id: true,
+          nombre: true,
+          fotoNombre: true,
+          orden: true,
+          specialties: {
+            where: { specialty: { deletedAt: null } },
+            select: {
+              specialty: {
+                select: {
+                  id: true,
+                  nombre: true,
+                  urlImage: true,
+                  _count: { select: { doctorSpecialties: true } },
+                },
+              },
+            },
+          },
+        },
+      }),
+      this.prisma.specialty.findMany({
+        where: { tenantId, deletedAt: null, specialtyCategories: { none: {} } },
+        orderBy: { nombre: 'asc' },
+        select: {
+          id: true,
+          nombre: true,
+          urlImage: true,
+          _count: { select: { doctorSpecialties: true } },
+        },
+      }),
+    ]);
+
+    return buildCatalogTree(categories, uncategorized);
   }
 
   async getSpecialty(tenantId: string, id: string) {

@@ -137,6 +137,23 @@ async function main() {
     return data.items;
   });
 
+  await step('GET /catalog/tree', async () => {
+    const { data } = await request('GET', '/catalog/tree');
+    if (!Array.isArray(data.categories) || !Array.isArray(data.uncategorized)) {
+      throw new Error('respuesta sin categories/uncategorized');
+    }
+    if (data.categories.length === 0) {
+      throw new Error('sin categorías (¿falta el seed?)');
+    }
+    const empty = data.categories.find((item) => item.specialties?.length === 0);
+    if (empty) throw new Error(`categoría sin especialidades: ${empty.nombre}`);
+    const noCount = data.categories
+      .flatMap((item) => item.specialties)
+      .find((item) => typeof item.doctorsCount !== 'number');
+    if (noCount) throw new Error('especialidad sin doctorsCount');
+    return data;
+  });
+
   const doctors = await step('GET /catalog/doctors', async () => {
     const { data } = await request('GET', '/catalog/doctors', { expect: [200] });
     if (!Array.isArray(data.items) || data.items.length === 0) {

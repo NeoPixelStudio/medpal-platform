@@ -24,11 +24,19 @@ export class CatalogController {
     return this.catalog.listSpecialties(tenantId, query);
   }
 
+  @Get('tree')
+  @ApiOperation({
+    summary: 'Árbol de categorías y especialidades para la pantalla de inicio',
+  })
+  getTree(@Tenant('id') tenantId: string) {
+    return this.catalog.getTree(tenantId);
+  }
+
   @Get('specialties/:id')
   @ApiOperation({ summary: 'Detalle de una especialidad' })
   getSpecialty(
     @Tenant('id') tenantId: string,
-    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
   ) {
     return this.catalog.getSpecialty(tenantId, id);
   }
@@ -43,7 +51,7 @@ export class CatalogController {
   @ApiOperation({ summary: 'Perfil público del médico con oficinas, servicios y horarios' })
   getDoctor(
     @Tenant('id') tenantId: string,
-    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
   ) {
     return this.catalog.getDoctor(tenantId, id);
   }
@@ -58,7 +66,7 @@ export class CatalogController {
   @ApiOperation({ summary: 'Detalle de una institución y sus oficinas' })
   getInstitution(
     @Tenant('id') tenantId: string,
-    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
   ) {
     return this.catalog.getInstitution(tenantId, id);
   }
@@ -73,7 +81,7 @@ export class CatalogController {
   @ApiOperation({ summary: 'Detalle de oficina con horarios y servicios' })
   getOffice(
     @Tenant('id') tenantId: string,
-    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
   ) {
     return this.catalog.getOffice(tenantId, id);
   }

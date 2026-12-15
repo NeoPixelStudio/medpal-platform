@@ -43,6 +43,7 @@
 
 | Método | Ruta | Parámetros |
 |---|---|---|
+| GET | `/catalog/tree` | — |
 | GET | `/catalog/specialties` | `q` |
 | GET | `/catalog/specialties/{id}` | — |
 | GET | `/catalog/doctors` | `specialtyId`, `city`, `q`, `page`, `pageSize` |

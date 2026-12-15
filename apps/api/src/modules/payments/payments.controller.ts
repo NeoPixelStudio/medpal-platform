@@ -30,7 +30,7 @@ export class PaymentsController {
   appointmentIntent(
     @Tenant('id') tenantId: string,
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id', new ParseUUIDPipe({ version: '4' })) appointmentId: string,
+    @Param('id', new ParseUUIDPipe()) appointmentId: string,
   ) {
     return this.payments.createAppointmentIntent(
       tenantId,
@@ -45,7 +45,7 @@ export class PaymentsController {
   packageIntent(
     @Tenant('id') tenantId: string,
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id', new ParseUUIDPipe({ version: '4' })) packageId: string,
+    @Param('id', new ParseUUIDPipe()) packageId: string,
   ) {
     return this.payments.createCreditPackageIntent(
       tenantId,
@@ -60,7 +60,7 @@ export class PaymentsController {
   getPayment(
     @Tenant('id') tenantId: string,
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id', new ParseUUIDPipe({ version: '4' })) paymentId: string,
+    @Param('id', new ParseUUIDPipe()) paymentId: string,
   ) {
     return this.payments.getPayment(tenantId, user.clientId as string, paymentId);
   }

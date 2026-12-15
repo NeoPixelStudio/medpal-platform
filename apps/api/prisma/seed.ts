@@ -103,6 +103,37 @@ async function main() {
   }
   console.log(`Especialidades: ${specialties.size}`);
 
+  // ── Categorías del catálogo ──
+  // Nombres tomados del sistema anterior. Odontología y Ginecología quedan sin
+  // categoría a propósito: la app debe mostrarlas igual (como en legacy).
+  const categorySeed = [
+    { nombre: 'Medicina General', orden: 1, especialidades: ['Medicina General', 'Nutrición'] },
+    { nombre: 'Niños y Adolescentes', orden: 2, especialidades: ['Pediatría'] },
+    { nombre: 'Organismo', orden: 3, especialidades: ['Cardiología', 'Dermatología'] },
+    { nombre: 'Adultos Mayores', orden: 4, especialidades: ['Cardiología'] },
+    { nombre: 'Movilidad/Lesiones', orden: 5, especialidades: ['Traumatología'] },
+    { nombre: 'Medicina Alternativa', orden: 6, especialidades: ['Psicología', 'Nutrición'] },
+  ];
+  for (const item of categorySeed) {
+    const category = await prisma.category.upsert({
+      where: { tenantId_nombre: { tenantId, nombre: item.nombre } },
+      update: { orden: item.orden },
+      create: { tenantId, nombre: item.nombre, orden: item.orden },
+    });
+    for (const nombre of item.especialidades) {
+      const specialty = specialties.get(nombre);
+      if (!specialty) continue;
+      await prisma.specialtyCategory.upsert({
+        where: {
+          specialtyId_categoryId: { specialtyId: specialty.id, categoryId: category.id },
+        },
+        update: {},
+        create: { specialtyId: specialty.id, categoryId: category.id },
+      });
+    }
+  }
+  console.log(`Categorías: ${categorySeed.length}`);
+
   // ── Paquetes de créditos ──
   const packages = [
     { name: 'Básico', credits: 5, price: 20, saving: 0, sortOrder: 1 },
