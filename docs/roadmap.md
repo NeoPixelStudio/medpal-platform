@@ -27,10 +27,15 @@ Total orientativo: **5-6 meses** con 2-4 personas. Ajustar según equipo y alcan
 - [x] Importación de usuarios legacy (script, fixture y verificación en CI).
 - [x] CI en verde en GitHub: lint, build, pruebas, contrato, codificación, migración, seed, importación del fixture y smoke.
 - [x] Contrato del catálogo legacy observado y documentado (falta la entrega de datos).
-- [x] Modelo de categorías y `GET /catalog/tree` (ADR 0008, pendiente de aprobación).
+- [x] Modelo de categorías y `GET /catalog/tree` (ADR 0008, mergeado).
+- [x] Visibilidad del catálogo: un médico aparece solo con «Disponible» (`medVisible`).
+- [ ] Importación real de datos legacy (usuarios y catálogo): **al final**, no bloquea
+      el arranque (decisión 2026-12-17; muchos usuarios anteriores ya no usan la
+      plataforma). El importador de usuarios ya existe y está probado en CI.
 - [ ] Entornos de staging y producción.
 - [ ] ApiClient en la app (fachada lista; falta activar módulos).
-- [ ] Migración de `auth` con usuarios reales.
+- [ ] Migración de `auth` con usuarios reales (depende de la importación legacy,
+      ahora al final).
 - [ ] Consola de aprobaciones.
 - [ ] Evals de agentes.
 - [ ] Load/security tests.

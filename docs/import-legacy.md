@@ -1,5 +1,11 @@
 # Importación de usuarios legacy → v1
 
+> Estado (2026-12-17): disponible y probado en CI con datos sintéticos. La
+> importación real pasa al final y no bloquea el arranque: muchos usuarios del
+> sistema anterior ya no usan la plataforma, y los nuevos se dan de alta en v1.
+> El contrato de entrada y los comandos de abajo siguen valiendo para cuando
+> llegue el export.
+
 ## Objetivo
 
 Poblar `users`, `clients`, `doctors` y el saldo inicial de créditos en v1 a
