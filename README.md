@@ -52,6 +52,10 @@ medpal-platform/
 
 ## Arranque rápido
 
+¿Primera vez? Guía paso a paso (Docker Desktop + VS Code) en
+[`docs/probar.md`](docs/probar.md). Atajo: `npm run demo:setup` hace los pasos
+2 y 4 de una vez.
+
 ```bash
 # 1. Dependencias
 npm install
@@ -101,11 +105,15 @@ Contraseña para todos: `Medpal2026!`
 | `npm run db:generate` | Genera el cliente Prisma |
 | `npm run db:migrate -w @medpal/api` | Aplica migraciones |
 | `npm run db:seed` | Datos demo idempotentes |
+| `npm run db:up` | Levanta PostgreSQL y Redis con Docker y espera a que estén listos |
+| `npm run db:down` | Apaga los contenedores (los datos se conservan) |
+| `npm run demo:setup` | `db:up` + generar Prisma + migrar + seed: deja el entorno listo |
 | `npm run db:import:legacy -- --file <ruta>` | Importa usuarios legacy (simula por defecto; `--apply` escribe) |
 | `npm run openapi:export` | Exporta `openapi/openapi.json` y `.yaml` (requiere build) |
 
 ## Documentación
 
+- [Probar en tu máquina](docs/probar.md)
 - [Arquitectura](docs/architecture.md)
 - [API v1](docs/api-v1.md)
 - [Operación](docs/operations.md)

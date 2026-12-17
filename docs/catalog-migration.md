@@ -213,11 +213,17 @@ GET /catalog/tree
 ## 6. Plan por fases
 
 1. Pedir la entrega B (tablas planas de catálogo) al equipo legacy.
-2. ✅ Esquema `Category` + `SpecialtyCategory` ([ADR 0008](adr/0008-catalog-categories.md)), pendiente de aprobación.
+2. ✅ Esquema `Category` + `SpecialtyCategory`
+   ([ADR 0008](adr/0008-catalog-categories.md)), mergeado.
 3. Migración y `db:import:legacy-catalog` con simulación, reporte y
    normalización, reutilizando el patrón del importador de usuarios.
-4. ✅ `GET /catalog/tree` (falta activar el flag en la app).
-5. Cambio del filtro de visibilidad (4.2), cuando negocio lo confirme.
+4. ✅ `GET /catalog/tree` (falta activar el flag en la app al migrar `catalog`).
+5. ✅ Visibilidad del catálogo: solo `medVisible` («Disponible») (4.2).
+
+La entrega de datos legacy (usuarios y catálogo) pasa al **final** (decisión del
+2026-12-17): muchos usuarios del sistema anterior ya no usan la plataforma y no
+bloquea el arranque. Hasta entonces, médicos y especialidades se cargan con el
+seed o por administración, y el importador queda listo para cuando haga falta.
 
 ## 7. Fuera de alcance
 
