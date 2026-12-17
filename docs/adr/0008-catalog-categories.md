@@ -60,8 +60,9 @@ múltiple y mezclaría dos conceptos con reglas de negocio distintas.
 - Una categoría nueva no aparece en el árbol hasta que tenga una especialidad
   asignada. Es intencional: el árbol es una vista de consumo, no de
   administración.
-- Queda pendiente y fuera de este ADR la decisión sobre `medActivo` frente a
-  `medVisible` ([catalog-migration.md](../catalog-migration.md), 4.2).
+- Sobre `medActivo` frente a `medVisible`: decidido aparte (2026-12-17):
+  `medVisible` («Disponible») decide si el médico aparece en el catálogo;
+  `medActivo` no influye ([catalog-migration.md](../catalog-migration.md), 4.2).
 
 ## Verificación
 

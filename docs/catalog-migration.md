@@ -122,21 +122,26 @@ en varias.
 pendiente la aprobación para mergear; el CI ya aplica la migración y ejecuta el
 seed sobre PostgreSQL real.
 
-### 4.2 `med_activo` no significa «visible»
+### 4.2 `med_activo` no significa «Disponible»
 
 En legacy, 11 de 14 médicos tienen `med_activo = false` y `med_visible = true`,
-y el catálogo **los muestra igual**. v1 exige `medActivo && medVisible` en
-`GET /catalog/doctors` y en el detalle, así que hoy mostraría 3 de 14.
+y el catálogo **los muestra igual**.
 
-**Recomendación**: separar los dos conceptos, que es lo que ya sugiere el
-nombre:
+**Decidido** (2026-12-17). El interruptor «Disponible» de la app vieja es
+`medVisible`, y es el único que decide la visibilidad:
 
-- `medVisible` → aparece en el catálogo y en su ficha pública.
-- `medActivo` → puede recibir citas nuevas.
+- `medVisible = true` → el médico aparece en el catálogo y en su ficha.
+- `medVisible = false` → no aparece en el catálogo y su ficha responde 404.
+- `medActivo` no influye en el catálogo.
 
-Es decir: listar y mostrar la ficha filtrando solo por `medVisible`; usar
-`medActivo` para bloquear la reserva. Requiere confirmación de negocio, porque
-cambia qué médicos aparecen en la app.
+Implementado en `catalogDoctorWhere()` (`doctor-visibility.ts`), con prueba
+unitaria. Con los datos observados el catálogo sigue mostrando los 14 médicos,
+igual que en legacy.
+
+Queda abierto, y fuera de este cambio, si `medActivo` debe bloquear nuevas
+reservas: hoy la reserva no lo comprueba. Si se decidiera que sí, los 11
+médicos con `med_activo = false` serían visibles pero no podrían recibir citas
+nuevas. Conviene confirmarlo con negocio antes de tocarlo.
 
 ### 4.3 Faltan los nombres de las especialidades padre
 
