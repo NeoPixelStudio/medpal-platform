@@ -4,6 +4,7 @@ import { money } from '../../common/money';
 import { paged, resolvePagination } from '../../common/pagination';
 import { PrismaService } from '../../prisma/prisma.service';
 import { buildCatalogTree } from './catalog-tree';
+import { catalogDoctorWhere } from './doctor-visibility';
 import type {
   DoctorQueryDto,
   InstitutionQueryDto,
@@ -121,10 +122,7 @@ export class CatalogService {
   async listDoctors(tenantId: string, query: DoctorQueryDto) {
     const { page, pageSize, skip, take } = resolvePagination(query);
     const where: Prisma.DoctorWhereInput = {
-      tenantId,
-      deletedAt: null,
-      medActivo: true,
-      medVisible: true,
+      ...catalogDoctorWhere(tenantId),
       ...(query.specialtyId
         ? { doctorSpecialties: { some: { specialtyId: query.specialtyId } } }
         : {}),
@@ -164,7 +162,7 @@ export class CatalogService {
 
   async getDoctor(tenantId: string, id: string) {
     const doctor = await this.prisma.doctor.findFirst({
-      where: { id, tenantId, deletedAt: null, medVisible: true, medActivo: true },
+      where: { ...catalogDoctorWhere(tenantId), id },
       include: {
         doctorSpecialties: {
           select: { specialty: { select: { id: true, nombre: true, urlImage: true } } },
