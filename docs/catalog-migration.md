@@ -117,12 +117,10 @@ categorías legacy (`Organismo`, `Niños y Adolescentes`, `Adultos Mayores`,
 jerarquía clínica: son agrupaciones de pantalla, y una especialidad puede estar
 en varias.
 
-**Recomendación**: crear `Category` (`tenantId`, `nombre`, `fotoNombre`,
-`orden`) y la tabla puente `SpecialtyCategory`, en vez de forzar las categorías
-dentro de `Specialty.parentId`. Son dos ejes distintos y mezclarlos impide que
-una especialidad esté en dos categorías, que es justo lo que pasa hoy.
-
-Es un cambio de esquema: entra por revisión profunda antes de migrar.
+**Decidido** en [ADR 0008](adr/0008-catalog-categories.md): `Category` +
+`SpecialtyCategory`, con `GET /catalog/tree` como modelo de lectura. Queda
+pendiente la aprobación para mergear; el CI ya aplica la migración y ejecuta el
+seed sobre PostgreSQL real.
 
 ### 4.2 `med_activo` no significa «visible»
 
@@ -171,11 +169,20 @@ igual que ya hace el de usuarios. No confiar en que el origen venga limpio.
 2 especialidades no tienen ninguna categoría. La pantalla debe tolerar 0
 categorías sin dejar la especialidad fuera del listado.
 
-## 5. Endpoints propuestos en v1
+### 4.7 Los UUID legacy no son versión 4
+
+Los identificadores del sistema anterior tienen la forma
+`00000000-0000-0000-0000-000000004b2b`: son UUID válidos, pero con versión `0`.
+Los endpoints de v1 validaban versión 4, así que **habrían respondido 400** a
+cualquier especialidad o médico importado.
+
+**Resuelto**: la validación exige UUID válido pero ya no una versión concreta.
+
+## 5. Endpoint de v1
 
 El listado plano actual (`GET /catalog/specialties`) se queda para
-administración. Para la pantalla de inicio hace falta un modelo de lectura que
-evite que la app haga N+1:
+administración. Para la pantalla de inicio se añade un modelo de lectura que
+evita que la app haga N+1 (implementado en la rama `feat/catalog-categories`):
 
 ```
 GET /catalog/tree
@@ -201,10 +208,10 @@ GET /catalog/tree
 ## 6. Plan por fases
 
 1. Pedir la entrega B (tablas planas de catálogo) al equipo legacy.
-2. Revisión profunda del esquema `Category` + `SpecialtyCategory`.
+2. ✅ Esquema `Category` + `SpecialtyCategory` ([ADR 0008](adr/0008-catalog-categories.md)), pendiente de aprobación.
 3. Migración y `db:import:legacy-catalog` con simulación, reporte y
    normalización, reutilizando el patrón del importador de usuarios.
-4. `GET /catalog/tree` y activación del flag en la app.
+4. ✅ `GET /catalog/tree` (falta activar el flag en la app).
 5. Cambio del filtro de visibilidad (4.2), cuando negocio lo confirme.
 
 ## 7. Fuera de alcance

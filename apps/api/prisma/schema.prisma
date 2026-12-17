@@ -153,6 +153,7 @@ model Tenant {
   institutions        Institution[]
   offices             Office[]
   specialties         Specialty[]
+  categories          Category[]
   services            Service[]
   promotions          Promotion[]
   appointments        Appointment[]
@@ -505,15 +506,50 @@ model Specialty {
   tenant            Tenant             @relation(fields: [tenantId], references: [id])
   parent            Specialty?         @relation("SpecialtyTree", fields: [parentId], references: [id])
   children          Specialty[]        @relation("SpecialtyTree")
-  doctorSpecialties DoctorSpecialty[]
-  officeSpecialties OfficeSpecialty[]
-  clientSpecialties ClientSpecialty[]
-  promotions        Promotion[]
-  appointments      Appointment[]
+  doctorSpecialties   DoctorSpecialty[]
+  officeSpecialties   OfficeSpecialty[]
+  clientSpecialties   ClientSpecialty[]
+  specialtyCategories SpecialtyCategory[]
+  promotions          Promotion[]
+  appointments        Appointment[]
 
   @@unique([tenantId, nombre])
   @@index([tenantId, parentId])
   @@map("specialties")
+}
+
+/// Agrupación de pantalla (Organismo, Niños y Adolescentes, …). No es jerarquía
+/// clínica: una especialidad puede estar en varias categorías.
+model Category {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @db.Uuid
+  nombre     String
+  fotoNombre String?
+  orden      Int       @default(0)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime  @updatedAt @db.Timestamptz(6)
+  deletedAt  DateTime? @db.Timestamptz(6)
+
+  tenant      Tenant              @relation(fields: [tenantId], references: [id])
+  specialties SpecialtyCategory[]
+
+  @@unique([tenantId, nombre])
+  @@index([tenantId, orden])
+  @@map("categories")
+}
+
+model SpecialtyCategory {
+  id          String   @id @default(uuid()) @db.Uuid
+  specialtyId String   @db.Uuid
+  categoryId  String   @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  specialty Specialty @relation(fields: [specialtyId], references: [id], onDelete: Cascade)
+  category  Category  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([specialtyId, categoryId])
+  @@index([categoryId])
+  @@map("specialty_categories")
 }
 
 model DoctorSpecialty {

@@ -33,7 +33,7 @@ export class SchedulingController {
   @ApiOperation({ summary: 'Disponibilidad de una oficina por rango de fechas (local al tenant)' })
   getAvailability(
     @Tenant() tenant: TenantContext,
-    @Param('officeId', new ParseUUIDPipe({ version: '4' })) officeId: string,
+    @Param('officeId', new ParseUUIDPipe()) officeId: string,
     @Query() query: AvailabilityQueryDto,
   ) {
     return this.scheduling.getAvailability(tenant, officeId, query);
@@ -74,7 +74,7 @@ export class SchedulingController {
   getOne(
     @Tenant() tenant: TenantContext,
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
   ) {
     return this.scheduling.getOne(tenant, user, id);
   }
@@ -85,7 +85,7 @@ export class SchedulingController {
   cancel(
     @Tenant() tenant: TenantContext,
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: CancelDto,
   ) {
     return this.scheduling.cancel(tenant, user, id, dto);
@@ -97,7 +97,7 @@ export class SchedulingController {
   reschedule(
     @Tenant() tenant: TenantContext,
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: RescheduleDto,
   ) {
     return this.scheduling.reschedule(tenant, user, id, dto);

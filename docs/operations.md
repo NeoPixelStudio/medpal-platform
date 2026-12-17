@@ -50,6 +50,9 @@ La migración inicial (`20261211000000_init`) incluye:
 - `CHECK (balance >= 0)` en `credit_accounts`;
 - `CHECK (endAt > startAt)` en `appointments`.
 
+La migración `20261214000000_catalog_categories` añade las tablas `categories`
+y `specialty_categories`; es aditiva y no toca ninguna tabla existente.
+
 ### Reconstruir la migración inicial
 
 ```bash
