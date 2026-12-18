@@ -29,6 +29,10 @@ Total orientativo: **5-6 meses** con 2-4 personas. Ajustar según equipo y alcan
 - [x] Contrato del catálogo legacy observado y documentado (falta la entrega de datos).
 - [x] Modelo de categorías y `GET /catalog/tree` (ADR 0008, mergeado).
 - [x] Visibilidad del catálogo: un médico aparece solo con «Disponible» (`medVisible`).
+- [x] Inventario del panel web de profesionales (`webmedpal`): 216 URLs, 5 roles y
+      huecos frente a v1 ([web-panel-migration.md](web-panel-migration.md)).
+- [ ] Migración del panel web por módulos (empezando por auth de profesionales y
+      catálogo en modo administración).
 - [ ] Importación real de datos legacy (usuarios y catálogo): **al final**, no bloquea
       el arranque (decisión 2026-12-17; muchos usuarios anteriores ya no usan la
       plataforma). El importador de usuarios ya existe y está probado en CI.
