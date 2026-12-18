@@ -119,6 +119,7 @@ Contraseña para todos: `Medpal2026!`
 - [Operación](docs/operations.md)
 - [Roadmap](docs/roadmap.md)
 - [Migración del frontend](docs/frontend-migration.md)
+- [Panel web de profesionales](docs/web-panel-migration.md)
 - [Migración de `auth`](docs/auth-migration.md)
 - [Importación de usuarios legacy](docs/import-legacy.md)
 - [Solicitud de export al sistema anterior](docs/legacy-export-request.md)
