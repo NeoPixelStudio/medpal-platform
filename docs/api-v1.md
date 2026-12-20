@@ -68,6 +68,13 @@
 
 Estados: `PENDING_PAYMENT → APPROVED | EXPIRED`, `APPROVED → CANCELLED | ATTENDED | NO_SHOW`, `PENDING_PAYMENT → CANCELLED`.
 
+`Doctor.medActivo` bloquea reservas nuevas (decisión 2026-12-19). Si está apagado:
+
+- `POST /appointments` responde `409` con «El médico no está recibiendo citas nuevas».
+- `GET /appointments/availability/{officeId}` responde `acceptingAppointments: false` y días sin franjas.
+- El catálogo no cambia: sigue mostrando al médico si `medVisible = true`.
+- Las citas existentes se conservan; cancelar y reagendar siguen permitidos.
+
 Reglas por defecto del tenant (configurables en `tenants.settings`):
 
 | Clave | Valor | Significado |

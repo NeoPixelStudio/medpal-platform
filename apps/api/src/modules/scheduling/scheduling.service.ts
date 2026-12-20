@@ -30,6 +30,10 @@ import { CreditsService } from '../credits/credits.service';
 import { PaymentsService } from '../payments/payments.service';
 import { TenantsService } from '../tenants/tenants.service';
 import type { TenantSettings } from '../tenants/tenant-settings';
+import {
+  assertDoctorAcceptsAppointments,
+  doctorAcceptsAppointments,
+} from './doctor-acceptance';
 import type {
   AvailabilityQueryDto,
   CancelDto,
@@ -90,10 +94,27 @@ export class SchedulingService {
 
     const office = await this.prisma.office.findFirst({
       where: { id: officeId, tenantId: tenant.id, deletedAt: null },
-      include: { schedules: { where: { active: true } } },
+      include: {
+        schedules: { where: { active: true } },
+        doctor: { select: { medActivo: true, deletedAt: true } },
+      },
     });
     if (!office) {
       throw new NotFoundException('Oficina no encontrada');
+    }
+
+    const acceptingAppointments = doctorAcceptsAppointments(office.doctor);
+    if (!acceptingAppointments) {
+      // El médico está visible en el catálogo, pero no recibe citas nuevas.
+      return {
+        officeId: office.id,
+        timezone: tenant.timezone,
+        durationMinutes: normalizeDuration(office.tiempoPorClienteMinutos),
+        from,
+        to,
+        acceptingAppointments: false,
+        days: dates.map((date) => ({ date, slots: [] })),
+      };
     }
 
     const settings = await this.tenants.getSettings(tenant.id);
@@ -185,6 +206,7 @@ export class SchedulingService {
       durationMinutes: duration,
       from,
       to,
+      acceptingAppointments: true,
       days,
     };
   }
@@ -242,6 +264,12 @@ export class SchedulingService {
     if (!office.doctorId) {
       throw new BadRequestException('La oficina no tiene un médico asignado');
     }
+
+    const doctor = await tx.doctor.findFirst({
+      where: { id: office.doctorId, tenantId: tenant.id, deletedAt: null },
+      select: { medActivo: true, deletedAt: true },
+    });
+    assertDoctorAcceptsAppointments(doctor);
 
     const duration = normalizeDuration(office.tiempoPorClienteMinutos);
     assertWithinSchedule(office.schedules, startAt, duration, tenant.timezone);
