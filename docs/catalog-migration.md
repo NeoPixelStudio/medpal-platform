@@ -138,10 +138,15 @@ Implementado en `catalogDoctorWhere()` (`doctor-visibility.ts`), con prueba
 unitaria. Con los datos observados el catálogo sigue mostrando los 14 médicos,
 igual que en legacy.
 
-Queda abierto, y fuera de este cambio, si `medActivo` debe bloquear nuevas
-reservas: hoy la reserva no lo comprueba. Si se decidiera que sí, los 11
-médicos con `med_activo = false` serían visibles pero no podrían recibir citas
-nuevas. Conviene confirmarlo con negocio antes de tocarlo.
+Queda **decidido** (2026-12-19): `medActivo` sí bloquea reservas nuevas.
+Los 11 médicos con `med_activo = false` siguen visibles en el catálogo, pero:
+
+- `POST /appointments` responde 409 «El médico no está recibiendo citas nuevas».
+- La disponibilidad devuelve `acceptingAppointments: false` y días sin franjas.
+- Las citas ya creadas no se modifican; cancelar y reagendar siguen permitidos.
+
+Implementado en `doctor-acceptance.ts` y aplicado en
+`SchedulingService.create()` y `getAvailability()`, con pruebas unitarias.
 
 ### 4.3 Faltan los nombres de las especialidades padre
 
