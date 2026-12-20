@@ -24,6 +24,8 @@ function ok(label, detail = '') {
 
 function fail(label, error) {
   failures += 1;
+  // Marcar el fallo de inmediato: hay salidas tempranas que no llegan al resumen final.
+  process.exitCode = 1;
   console.error(`  ✗ ${label} — ${error instanceof Error ? error.message : String(error)}`);
 }
 
@@ -162,14 +164,15 @@ async function main() {
     return data.items;
   });
 
-  const doctorCard = doctors?.[0];
-
   const doctor = await step('GET /catalog/doctors/{id}', async () => {
-    const { data } = await request('GET', `/catalog/doctors/${doctorCard.id}`);
-    if (!Array.isArray(data.offices) || data.offices.length === 0) {
-      throw new Error('el médico no tiene oficinas');
+    // El catálogo puede traer médicos importados sin oficinas; buscar uno que sí tenga.
+    for (const card of doctors ?? []) {
+      const { data } = await request('GET', `/catalog/doctors/${card.id}`);
+      if (Array.isArray(data.offices) && data.offices.length > 0) {
+        return data;
+      }
     }
-    return data;
+    throw new Error('ningún médico del catálogo tiene oficinas');
   });
 
   const office = doctor?.offices?.[0];
