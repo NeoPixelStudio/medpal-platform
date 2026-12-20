@@ -778,12 +778,15 @@ function normalizeDuration(minutes: number): number {
   return Number.isFinite(minutes) && minutes > 0 ? Math.min(minutes, 240) : 30;
 }
 
+// `pg_advisory_xact_lock` devuelve `void`, que Prisma no puede deserializar en
+// `$queryRaw` («Failed to deserialize column of type 'void'»). Compararlo con
+// `IS NULL` mantiene la llamada (es volátil) y devuelve un booleano simple.
 async function lockSlot(tx: Tx, officeId: string, startAt: Date): Promise<void> {
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`${officeId}:${startAt.toISOString()}`})::bigint)`;
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`${officeId}:${startAt.toISOString()}`})::bigint) IS NULL AS locked`;
 }
 
 async function lockAppointment(tx: Tx, appointmentId: string): Promise<void> {
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${appointmentId})::bigint)`;
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${appointmentId})::bigint) IS NULL AS locked`;
 }
 
 async function assertNoConflict(
