@@ -64,8 +64,9 @@ Reglas de auth de profesionales ([ADR 0009](adr/0009-auth-profesionales-v1.md)):
   `ROLE_LAB`, `ROLE_INS`, `ROLE_CLI`); rol no asignado → `403`; rol inexistente
   → `400`. `legacyRoleCode` mapea a los códigos `r` legacy: 1 médico, 2
   secretaría, 3 laboratorio, 4 paciente, 5 soporte, 6 admin, 7 institución.
-- `UserSummary` incluye `client`, `doctor`, `secretary`, `laboratoryTechnician`
-  e `institution` (cada uno `null` si no aplica).
+- `UserSummary` incluye `client`, `doctor` (con `medVisible` y `medActivo`),
+  `secretary`, `laboratoryTechnician` e `institution` (cada uno `null` si no
+  aplica).
 - Throttle: login 20/min, registro 5/min, activar 10/min, reenviar 5/min.
 
 ### Catálogo (público)

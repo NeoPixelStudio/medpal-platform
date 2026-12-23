@@ -139,6 +139,7 @@ describe('MedpalClient', () => {
           nombres: 'Ana',
           apellidos: 'Nueva',
           medVisible: false,
+          medActivo: true,
         },
         secretary: null,
         laboratoryTechnician: null,

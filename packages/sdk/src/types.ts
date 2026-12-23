@@ -35,6 +35,7 @@ export interface DoctorProfileSummary {
   nombres: string;
   apellidos: string;
   medVisible: boolean;
+  medActivo: boolean;
 }
 
 export interface SecretaryProfileSummary {

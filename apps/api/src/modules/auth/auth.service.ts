@@ -574,6 +574,7 @@ export class AuthService {
             nombres: user.doctor.nombres,
             apellidos: user.doctor.apellidos,
             medVisible: user.doctor.medVisible,
+            medActivo: user.doctor.medActivo,
           }
         : null,
       secretary: user.secretary
