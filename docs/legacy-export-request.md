@@ -82,9 +82,10 @@ Un único archivo JSON, en UTF-8 **sin BOM**, con esta forma:
    contraseñas temporales inventadas por nosotros.
 2. **Identificadores**: el UUID real de `usuario`, `cliente` y `doctor`. Los
    preservamos para enlazar después citas, pagos y recetas.
-3. **Roles**: los valores tal cual están en la tabla de authorities. Si aparece
-   un rol que no conocemos (`ROLE_CLI`, `ROLE_MED`, `ROLE_ADMIN`,
-   `ROLE_SUPPORT`), el registro se rechaza en lugar de adivinar permisos.
+3. **Roles**: los valores tal cual están en la tabla de authorities. Los roles
+   conocidos son `ROLE_CLI`, `ROLE_MED`, `ROLE_ADMIN`, `ROLE_SUPPORT`,
+   `ROLE_SEC`, `ROLE_LAB` y `ROLE_INS`; si aparece otro, el registro se rechaza
+   en lugar de adivinar permisos.
 4. **Fechas**: ISO 8601 en UTC (`2021-03-04T05:00:00.000Z`). Si vienen en hora
    local de Ecuador, avisar: las convertimos nosotros, pero hay que saberlo.
 5. **Créditos**: `totalCreditos` del paciente como número con dos decimales y

@@ -1,4 +1,5 @@
 import type {
+  ActivationResponse,
   Appointment,
   AuthResponse,
   AuthTokens,
@@ -14,6 +15,8 @@ import type {
   Payment,
   PaymentIntent,
   ProblemDetails,
+  ProfessionalRegistrationResponse,
+  ResendActivationResponse,
   Specialty,
   SpecialtyDetail,
   UserSummary,
@@ -52,6 +55,30 @@ export interface RegisterInput {
   cedulaIdentidad?: string;
   telefono?: string;
   celular?: string;
+}
+
+export interface RegisterDoctorInput {
+  login: string;
+  email: string;
+  password: string;
+  nombres: string;
+  apellidos: string;
+  cedulaIdentidad?: string;
+  telefono?: string;
+  msp?: string;
+  codigoSenescyt?: string;
+}
+
+export interface RegisterInstitutionInput {
+  login: string;
+  email: string;
+  password: string;
+  nombre: string;
+  razonSocial?: string;
+  ruc?: string;
+  telefono?: string;
+  direccion?: string;
+  ciudad?: string;
 }
 
 export interface LoginInput {
@@ -176,6 +203,38 @@ export class MedpalClient {
     return response;
   }
 
+  /** Registra un médico: la cuenta nace pendiente de activación y sin sesión. */
+  registerDoctor(input: RegisterDoctorInput): Promise<ProfessionalRegistrationResponse> {
+    return this.request<ProfessionalRegistrationResponse>('POST', '/auth/register/doctor', {
+      body: input,
+      auth: false,
+    });
+  }
+
+  /** Registra una institución: la cuenta nace pendiente de activación y sin sesión. */
+  registerInstitution(input: RegisterInstitutionInput): Promise<ProfessionalRegistrationResponse> {
+    return this.request<ProfessionalRegistrationResponse>('POST', '/auth/register/institution', {
+      body: input,
+      auth: false,
+    });
+  }
+
+  /** Activa una cuenta profesional pendiente con el código de un solo uso. */
+  activateAccount(token: string): Promise<ActivationResponse> {
+    return this.request<ActivationResponse>('POST', '/auth/activate', {
+      body: { token },
+      auth: false,
+    });
+  }
+
+  /** Solicita un nuevo código de activación; invalida el anterior. */
+  resendActivation(identifier: string): Promise<ResendActivationResponse> {
+    return this.request<ResendActivationResponse>('POST', '/auth/activate/resend', {
+      body: { identifier },
+      auth: false,
+    });
+  }
+
   async login(input: LoginInput): Promise<AuthResponse> {
     const response = await this.request<AuthResponse>('POST', '/auth/login', {
       body: input,
@@ -206,8 +265,8 @@ export class MedpalClient {
     this.setTokens(null);
   }
 
-  me(): Promise<CurrentUser> {
-    return this.request<CurrentUser>('GET', '/auth/me');
+  me(role?: string): Promise<CurrentUser> {
+    return this.request<CurrentUser>('GET', '/auth/me', { query: { role } });
   }
 
   async changePassword(input: ChangePasswordInput): Promise<void> {

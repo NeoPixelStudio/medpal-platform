@@ -50,6 +50,9 @@ const AUTH_RESPONSE = {
     status: 'ACTIVE',
     client: null,
     doctor: null,
+    secretary: null,
+    laboratoryTechnician: null,
+    institution: null,
   },
 };
 
@@ -120,6 +123,94 @@ describe('MedpalClient', () => {
     );
 
     assert.equal(calls[0].headers['idempotency-key'], 'clave-001');
+  });
+
+  it('registra un médico pendiente sin iniciar sesión', async () => {
+    const registration = {
+      user: {
+        id: 'u2',
+        login: 'dra.nueva',
+        email: 'dra.nueva@example.com',
+        roles: ['ROLE_MED'],
+        status: 'PENDING',
+        client: null,
+        doctor: {
+          id: 'd2',
+          nombres: 'Ana',
+          apellidos: 'Nueva',
+          medVisible: false,
+          medActivo: true,
+        },
+        secretary: null,
+        laboratoryTechnician: null,
+        institution: null,
+      },
+      activationRequired: true,
+      activationExpiresAt: '2026-12-25T12:00:00.000Z',
+      activationToken: 'codigo-1',
+    };
+    const { impl, calls } = fakeFetch(() => json(registration, 201));
+    const client = new MedpalClient({
+      baseUrl: 'https://api.test/api/v1',
+      tenantId: 'medpal',
+      fetch: impl,
+    });
+
+    await client.registerDoctor({
+      login: 'dra.nueva',
+      email: 'dra.nueva@example.com',
+      password: 'secreto12345',
+      nombres: 'Ana',
+      apellidos: 'Nueva',
+      msp: 'MSP-2000',
+    });
+
+    assert.equal(calls[0].url, 'https://api.test/api/v1/auth/register/doctor');
+    assert.equal(calls[0].headers['x-tenant-id'], 'medpal');
+    assert.equal(calls[0].headers.authorization, undefined);
+    assert.equal(JSON.parse(calls[0].body ?? '{}').role, undefined);
+    assert.equal(client.accessTokenValue, undefined);
+  });
+
+  it('activa la cuenta y pide el perfil con el rol activo', async () => {
+    const { impl, calls } = fakeFetch((call) => {
+      if (call.url.endsWith('/auth/activate')) {
+        return json({ activated: true, user: { id: 'u2', status: 'ACTIVE' } });
+      }
+      if (call.url.includes('/auth/activate/resend')) {
+        return json({ message: 'genérico' }, 202);
+      }
+      return json({
+        ...AUTH_RESPONSE.user,
+        activeRole: 'ROLE_MED',
+        legacyRoleCode: 1,
+        tenant: {
+          id: 't1',
+          slug: 'medpal',
+          name: 'Medpal',
+          timezone: 'America/Guayaquil',
+          currency: 'USD',
+        },
+      });
+    });
+    const client = new MedpalClient({
+      baseUrl: 'https://api.test/api/v1',
+      accessToken: 'token-abc',
+      fetch: impl,
+    });
+
+    await client.activateAccount('codigo-nuevo');
+    await client.resendActivation('dra.nueva');
+    const me = await client.me('ROLE_MED');
+
+    assert.deepEqual(JSON.parse(calls[0].body ?? '{}'), { token: 'codigo-nuevo' });
+    assert.deepEqual(JSON.parse(calls[1].body ?? '{}'), { identifier: 'dra.nueva' });
+    assert.equal(calls[1].headers.authorization, undefined);
+    const meUrl = new URL(calls[2].url);
+    assert.equal(meUrl.pathname, '/api/v1/auth/me');
+    assert.equal(meUrl.searchParams.get('role'), 'ROLE_MED');
+    assert.equal(me.activeRole, 'ROLE_MED');
+    assert.equal(me.legacyRoleCode, 1);
   });
 
   it('convierte un problema RFC 7807 en MedpalApiError', async () => {

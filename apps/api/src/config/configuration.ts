@@ -22,6 +22,7 @@ const envSchema = z.object({
   JWT_REFRESH_SECRET: z.string().min(16, 'JWT_REFRESH_SECRET debe tener al menos 16 caracteres'),
   JWT_ACCESS_TTL: z.string().default('15m'),
   JWT_REFRESH_TTL: z.string().default('30d'),
+  AUTH_ACTIVATION_TTL: z.string().default('48h'),
 
   DEFAULT_TENANT_SLUG: z.string().default('medpal'),
 
@@ -89,6 +90,9 @@ export default function configuration() {
       accessTtl: env.JWT_ACCESS_TTL,
       refreshSecret: env.JWT_REFRESH_SECRET,
       refreshTtl: env.JWT_REFRESH_TTL,
+    },
+    auth: {
+      activationTtl: env.AUTH_ACTIVATION_TTL,
     },
     tenant: {
       defaultSlug: env.DEFAULT_TENANT_SLUG,

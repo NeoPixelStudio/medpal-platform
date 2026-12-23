@@ -12,6 +12,9 @@ interface AccessPayload {
   roles: Role[];
   cid?: string;
   did?: string;
+  sid?: string;
+  lid?: string;
+  iid?: string;
   typ: 'access';
 }
 
@@ -43,6 +46,9 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
         status: true,
         client: { select: { id: true } },
         doctor: { select: { id: true } },
+        secretary: { select: { id: true } },
+        laboratoryTechnician: { select: { id: true } },
+        institution: { select: { id: true } },
       },
     });
 
@@ -56,6 +62,9 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       roles: user.roles,
       clientId: user.client?.id,
       doctorId: user.doctor?.id,
+      secretaryId: user.secretary?.id,
+      laboratoryTechnicianId: user.laboratoryTechnician?.id,
+      institutionId: user.institution?.id,
     };
   }
 }

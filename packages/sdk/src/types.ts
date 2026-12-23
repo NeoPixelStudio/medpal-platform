@@ -35,6 +35,31 @@ export interface DoctorProfileSummary {
   nombres: string;
   apellidos: string;
   medVisible: boolean;
+  medActivo: boolean;
+}
+
+export interface SecretaryProfileSummary {
+  id: UUID;
+  nombres: string;
+  apellidos: string;
+  telefono: string | null;
+}
+
+export interface LaboratoryTechnicianProfileSummary {
+  id: UUID;
+  nombres: string;
+  apellidos: string;
+  telefono: string | null;
+}
+
+export interface InstitutionProfileSummary {
+  id: UUID;
+  nombre: string;
+  razonSocial: string | null;
+  ruc: string | null;
+  telefono: string | null;
+  direccion: string | null;
+  ciudad: string | null;
 }
 
 export interface UserSummary {
@@ -45,10 +70,32 @@ export interface UserSummary {
   status: string;
   client: ClientProfileSummary | null;
   doctor: DoctorProfileSummary | null;
+  secretary: SecretaryProfileSummary | null;
+  laboratoryTechnician: LaboratoryTechnicianProfileSummary | null;
+  institution: InstitutionProfileSummary | null;
 }
 
 export interface AuthResponse extends AuthTokens {
   user: UserSummary;
+}
+
+export interface ProfessionalRegistrationResponse {
+  user: UserSummary;
+  activationRequired: true;
+  activationExpiresAt: ISODateTime;
+  /** Solo se expone fuera de producción; en producción se envía por correo. */
+  activationToken?: string;
+}
+
+export interface ActivationResponse {
+  activated: true;
+  user: UserSummary;
+}
+
+export interface ResendActivationResponse {
+  message: string;
+  /** Solo se expone fuera de producción; en producción se envía por correo. */
+  activationToken?: string;
 }
 
 export interface TenantInfo {
@@ -60,6 +107,8 @@ export interface TenantInfo {
 }
 
 export interface CurrentUser extends UserSummary {
+  activeRole: string;
+  legacyRoleCode: number;
   tenant: TenantInfo;
 }
 

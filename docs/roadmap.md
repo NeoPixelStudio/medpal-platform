@@ -31,7 +31,11 @@ Total orientativo: **5-6 meses** con 2-4 personas. Ajustar según equipo y alcan
 - [x] Visibilidad del catálogo: un médico aparece solo con «Disponible» (`medVisible`).
 - [x] Inventario del panel web de profesionales (`webmedpal`): 216 URLs, 5 roles y
       huecos frente a v1 ([web-panel-migration.md](web-panel-migration.md)).
-- [ ] Migración del panel web por módulos (empezando por auth de profesionales y
+- [x] Auth de profesionales en v1 (punto 1.1 del plan del panel): roles
+      `ROLE_SEC`/`ROLE_LAB`/`ROLE_INS` con perfiles, registro y activación de
+      médicos e instituciones, `GET /auth/me?role=` con `legacyRoleCode`
+      ([ADR 0009](adr/0009-auth-profesionales-v1.md)).
+- [ ] Migración del panel web por módulos (siguiente: adaptador de auth y
       catálogo en modo administración).
 - [ ] Importación real de datos legacy (usuarios y catálogo): **al final**, no bloquea
       el arranque (decisión 2026-12-17; muchos usuarios anteriores ya no usan la

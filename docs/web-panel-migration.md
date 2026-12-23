@@ -1,6 +1,8 @@
 # Panel web de profesionales (`webmedpal`)
 
-- Estado: inventario hecho (2026-12-18). Sin cambios en el código del panel.
+- Estado: inventario hecho (2026-12-18); backend de auth de profesionales listo
+  en v1 (2026-12-23, [ADR 0009](adr/0009-auth-profesionales-v1.md)). El código
+  del panel aún no cambia.
 - Alcance: qué usa el panel del backend anterior y qué falta en v1 para migrarlo.
 
 ## 1. Qué es
@@ -27,16 +29,19 @@ Datos del inventario:
 
 | Rol legacy | Quién es | En v1 |
 |---|---|---|
-| `ROLE_MED` | médico | ✅ existe |
-| `ROLE_CLI` | paciente | ✅ existe |
-| `ROLE_SEC` | secretaria | ❌ falta |
-| `ROLE_LAB` | laboratorista | ❌ falta |
-| `ROLE_INS` | institución (clínica) | ❌ falta |
-| administración | staff de la plataforma | ✅ `ROLE_ADMIN` / `ROLE_SUPPORT` |
+| `ROLE_MED` | médico | ✅ existe (código `r` 1) |
+| `ROLE_CLI` | paciente | ✅ existe (código `r` 4) |
+| `ROLE_SEC` | secretaria | ✅ existe (código `r` 2; perfil `Secretary`) |
+| `ROLE_LAB` | laboratorista | ✅ existe (código `r` 3; perfil `LaboratoryTechnician`) |
+| `ROLE_INS` | institución (clínica) | ✅ existe (código `r` 7; perfil `Institution` con `userId`) |
+| administración | staff de la plataforma | ✅ `ROLE_ADMIN` / `ROLE_SUPPORT` (códigos 6 / 5 provisional) |
 
-Los tres roles que faltan no son un detalle de permisos: cada uno tiene
-pantallas y reglas propias (cajas de secretaría, resultados de laboratorio,
-asociación de oficinas a una institución).
+Los roles existen en v1, con sus perfiles y en el JWT (`sid`/`lid`/`iid`). Las
+pantallas y reglas propias de cada uno (cajas de secretaría, resultados de
+laboratorio, asociación de oficinas a una institución) siguen pendientes y se
+migran en las fases 2-4 de la sección 8. Secretaría y laboratorio no tienen
+registro público: su alta se difiere al módulo de equipo/admin (las cuentas
+demo `secretaria`, `laboratorista` e `institucion` están en el seed).
 
 ## 3. Pantallas por rol
 
@@ -70,7 +75,7 @@ el envoltorio `transaccion/data`.
 
 | Dominio legacy | Qué hace | v1 hoy |
 |---|---|---|
-| `auth` | login de médico, `currentUser`, activación por código, cambio de correo, reset, `validateRole`, alta/baja de roles, registro de médicos e instituciones, borrado de cuenta | **parcial**: login, `me`, refresh, contraseña. Falta registro de médico/institución, activación y roles |
+| `auth` | login de médico, `currentUser`, activación por código, cambio de correo, reset, `validateRole`, alta/baja de roles, registro de médicos e instituciones, borrado de cuenta | **casi completo**: login, `me?role=` con `legacyRoleCode`, refresh, contraseña, registro de médico/institución, activación y reenvío (ADR 0009). Faltan recuperación de contraseña/cambio de correo y altas de secretaría/laboratorio (`newRole`) |
 | `oficinas` (+ `lab`) | CRUD de oficinas, horarios por oficina, horario-reserva, asociación a institución | **parcial**: lectura pública en catálogo. Falta CRUD y horarios |
 | `citas` | listar por médico y por oficina, crear/editar/eliminar, cambiar estado, marcar no disponibilidad, cancelar desde el médico, verificar pago | **parcial**: disponibilidad, reservar, cancelar, reagendar. Falta listado por oficina/médico y cambios de estado |
 | `clientes` | pacientes, datos biométricos, antecedentes, formulario de contacto | ❌ |
@@ -128,8 +133,9 @@ citas/reservas, créditos y pagos) y **24 faltan o están solo en lectura**.
 
 ## 8. Orden recomendado
 
-1. **Auth de profesionales**: roles nuevos, registro y activación de médicos e
-   instituciones, `currentUser` compatible.
+1. **Auth de profesionales**: ✅ backend listo en v1 (roles nuevos, registro y
+   activación de médicos e instituciones, `me?role=` con `legacyRoleCode`).
+   Siguiente: adaptador del panel y pantallas de registro/activación.
 2. **Catálogo en modo administración**: CRUD de especialidades, categorías,
    oficinas, horarios, servicios y promociones. Es lo que permite que el panel
    deje de escribir en legacy sin tocar datos clínicos.

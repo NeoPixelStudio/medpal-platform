@@ -9,7 +9,9 @@ de usuarios. Activar login contra v1 sin resolver la identidad deja fuera a
 todos los usuarios existentes.
 
 Este documento describe el flujo actual, el contrato v1 y las decisiones que
-faltan. **No se implementa nada hasta cerrar las decisiones de la sección 5.**
+faltan. Para el panel web de profesionales, las decisiones de roles, registro,
+activación y `currentUser` ya están cerradas en el
+[ADR 0009](adr/0009-auth-profesionales-v1.md) e implementadas en v1 (2026-12-23).
 
 ## Flujo legacy (hechos)
 
@@ -58,20 +60,36 @@ de activación de cuenta y `404` muestra "usuario no encontrado".
 
 | Operación | Endpoint | Respuesta |
 |---|---|---|
-| Registro | `POST /api/v1/auth/register` | `AuthResponse` (tokens + usuario). |
-| Login | `POST /api/v1/auth/login` | `AuthResponse`. `identifier` = login **o** correo. |
+| Registro de paciente | `POST /api/v1/auth/register` | `AuthResponse` (tokens + usuario). |
+| Registro de médico | `POST /api/v1/auth/register/doctor` | `201` `{ user, activationRequired, activationExpiresAt, activationToken? }` sin sesión; cuenta `PENDING`. |
+| Registro de institución | `POST /api/v1/auth/register/institution` | Igual que el de médico, con rol `ROLE_INS` y perfil `institution`. |
+| Activación | `POST /api/v1/auth/activate` | `200` `{ activated: true, user }`; código de un solo uso. |
+| Reenvío de activación | `POST /api/v1/auth/activate/resend` | `202` `{ message, activationToken? }`; invalida el código anterior y responde igual exista o no la cuenta. |
+| Login | `POST /api/v1/auth/login` | `AuthResponse`. `identifier` = login **o** correo. Cuenta `PENDING` → `403`. |
 | Renovar | `POST /api/v1/auth/refresh` | Tokens nuevos con rotación. |
 | Logout | `POST /api/v1/auth/logout` | `204`; revoca el refresh token. |
-| Perfil | `GET /api/v1/auth/me` | `UserSummary` con `client`/`doctor`. |
+| Perfil | `GET /api/v1/auth/me?role=ROLE_*` | `UserSummary` + `activeRole` + `legacyRoleCode` + `tenant`. Sin `role` elige por prioridad; rol no asignado `403`, rol inexistente `400`. |
 | Contraseña | `PATCH /api/v1/auth/password` | `204`; revoca las demás sesiones. |
 
 - `AuthResponse`: `accessToken`, `refreshToken`, `tokenType: 'Bearer'`,
   `expiresIn`, `user`.
-- Roles: `ROLE_CLI`, `ROLE_MED`, `ROLE_ADMIN`, `ROLE_SUPPORT`.
+- `UserSummary`: `client`, `doctor`, `secretary`, `laboratoryTechnician`,
+  `institution`.
+- Roles: `ROLE_CLI`, `ROLE_MED`, `ROLE_ADMIN`, `ROLE_SUPPORT`, `ROLE_SEC`,
+  `ROLE_LAB`, `ROLE_INS`.
+- Códigos `r` legacy (`legacyRoleCode`): `ROLE_MED`=1, `ROLE_SEC`=2,
+  `ROLE_LAB`=3, `ROLE_CLI`=4, `ROLE_SUPPORT`=5 (provisional, ocupa
+  `adminSecretario`), `ROLE_ADMIN`=6, `ROLE_INS`=7.
+- `activationToken` solo se devuelve si `NODE_ENV !== 'production'` (falta el
+  envío de correo). TTL con `AUTH_ACTIVATION_TTL` (48 h por defecto).
 - Estados: `ACTIVE`, `PENDING`, `SUSPENDED`, `DELETED`.
 - Errores RFC 7807 (`problem.detail`), nunca `error.mensaje`.
 - Contraseñas con `bcryptjs` (compatible con hashes `$2a$`/`$2b$` de Spring).
 - Todo va con `x-tenant-id`; el SDK lo pone desde `environment.medpalApi.tenant`.
+- El JWT de acceso incluye `sid`, `lid` e `iid` (secretaría, laboratorio e
+  institución) además de `cid` y `did`.
+- El SDK expone `registerDoctor`, `registerInstitution`, `activateAccount`,
+  `resendActivation` y `me(role?)`.
 
 ## Brechas
 
@@ -82,8 +100,10 @@ de activación de cuenta y `404` muestra "usuario no encontrado".
 | Token | Opaco + `renewToken` al abrir home | JWT corto + refresh rotativo | El refresco automático del SDK no debe convivir con la renovación legacy. |
 | Rol médico | `userRoleMed` (presencia) | `user.roles` incluye `ROLE_MED` | La UI necesita el espejo de la clave mientras no se migre. |
 | Contadores | `cliente.totalCreditos`, `reservasActivas`, … | `GET /credits/balance`, `GET /appointments` | O se hidratan con llamadas extra o se muestran en cero hasta migrar esos módulos. |
-| Cuenta pendiente | `400` → diálogo de activación | `403` "La cuenta no está activa" | Mapear códigos en la pantalla de login. |
-| Registro | RSA en el cliente | JSON plano sobre TLS | Mantener RSA solo en la rama legacy. |
+| Cuenta pendiente | `400` → diálogo de activación | `403` con detalle de activación | El panel mapea `403` a cuenta pendiente / no activa. |
+| Registro de profesional | RSA en el cliente; queda pendiente hasta activarse | JSON plano sobre TLS; `PENDING` + código de activación | El panel usa `/auth/register/doctor` y `/auth/register/institution` y muestra la pantalla de activación. |
+| `currentUser?role=` | Devuelve `r` (código numérico) y perfil | `me?role=` devuelve `activeRole`, `legacyRoleCode` y perfiles | El adaptador del panel traduce `legacyRoleCode` → `r`; para `ROLE_INS` (7) legacy usaba el rótulo «médico». |
+| Altas de secretaría/laboratorio (`newRole`, `requestNewRole`) | Existentes en legacy | Diferidas al módulo de equipo/admin | Las cuentas demo existen en seed; el alta desde el panel llega con ese módulo. |
 | Push | `registerToken` viaja en login/logout | No contemplado | Notificaciones siguen siendo legacy hasta migrarlas. |
 | `localStorage.clear()` | Se borra todo al salir | – | Debe revocarse la sesión v1 antes de limpiar, o se pierde el refresh token sin revocar. |
 
@@ -97,7 +117,9 @@ la tabla nueva. Ya existe el importador y su contrato de entrada:
 
 - conservar `login`, correo, cédula, nombres, apellidos y estado;
 - copiar el hash bcrypt tal cual (v1 usa `bcryptjs`, compatible);
-- mapear `ROLE_CLI`/`ROLE_MED`/`ROLE_ADMIN`/`ROLE_SUPPORT`;
+- mapear los 7 roles (`ROLE_CLI`, `ROLE_MED`, `ROLE_ADMIN`, `ROLE_SUPPORT`,
+  `ROLE_SEC`, `ROLE_LAB`, `ROLE_INS`); los perfiles de secretaría, laboratorio
+  e institución emiten `PROFILE_UNMAPPED` y se completan más adelante;
 - crear el `ClientProfile`/`DoctorProfile` con los campos que v1 necesita.
 
 Si el legacy no expone los hashes, la alternativa es un corte con

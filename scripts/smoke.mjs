@@ -131,6 +131,282 @@ async function main() {
     }
   }
 
+  // ── Auth de profesionales ──
+  if (token) {
+    await step('GET /auth/me?role=ROLE_CLI (código legacy 4)', async () => {
+      const { data } = await request('GET', '/auth/me?role=ROLE_CLI', { token });
+      if (data.activeRole !== 'ROLE_CLI' || data.legacyRoleCode !== 4) {
+        throw new Error(`rol activo ${data.activeRole}/${data.legacyRoleCode}`);
+      }
+      return data;
+    });
+  }
+
+  const professionalPassword = 'Medpal2026!Smoke';
+  const smokeSuffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+  const doctorLogin = `smoke.med.${smokeSuffix}`;
+  const doctorEmail = `${doctorLogin}@example.com`;
+  const doctorCedula = `17${String(Date.now()).slice(-8)}`;
+  const doctorRegistration = await step('POST /auth/register/doctor', async () => {
+    const { data } = await request('POST', '/auth/register/doctor', {
+      expect: [201],
+      body: {
+        login: doctorLogin,
+        email: doctorEmail,
+        password: professionalPassword,
+        nombres: 'Smoke',
+        apellidos: 'Médico',
+        cedulaIdentidad: doctorCedula,
+        msp: 'MSP-SMOKE',
+        codigoSenescyt: 'SENESCYT-SMOKE',
+      },
+    });
+    if (data.activationRequired !== true) throw new Error('la cuenta no nació pendiente');
+    if (!data.user || data.user.status !== 'PENDING') throw new Error('estado de usuario inesperado');
+    if (!Array.isArray(data.user.roles) || !data.user.roles.includes('ROLE_MED')) {
+      throw new Error('el usuario no tiene ROLE_MED');
+    }
+    if (data.user.doctor?.medVisible !== false || data.user.doctor?.medActivo !== true) {
+      throw new Error('banderas del médico nuevo incorrectas');
+    }
+    if (data.accessToken) throw new Error('el registro no debe iniciar sesión');
+    if (!data.activationToken) throw new Error('sin activationToken en desarrollo');
+    return data;
+  });
+
+  if (doctorRegistration) {
+    await step('POST /auth/login (médico pendiente → 403)', async () => {
+      const { status } = await request('POST', '/auth/login', {
+        body: { identifier: doctorLogin, password: professionalPassword },
+        expect: [403],
+      });
+      if (status !== 403) throw new Error(`estado ${status}`);
+    });
+
+    const resent = await step('POST /auth/activate/resend (invalida el código anterior)', async () => {
+      const { data } = await request('POST', '/auth/activate/resend', {
+        body: { identifier: doctorLogin },
+        expect: [202],
+      });
+      if (!data.activationToken) throw new Error('sin activationToken en desarrollo');
+      if (data.activationToken === doctorRegistration.activationToken) {
+        throw new Error('el reenvío no renovó el código');
+      }
+      return data;
+    });
+
+    await step('POST /auth/activate/resend (cuenta inexistente → 202 genérico)', async () => {
+      const { data } = await request('POST', '/auth/activate/resend', {
+        body: { identifier: `noexiste.${smokeSuffix}` },
+        expect: [202],
+      });
+      if (!data.message) throw new Error('sin mensaje genérico');
+      if (data.activationToken) throw new Error('no debe exponer token de una cuenta inexistente');
+    });
+
+    await step('POST /auth/activate (código anterior → 400)', async () => {
+      await request('POST', '/auth/activate', {
+        body: { token: doctorRegistration.activationToken },
+        expect: [400],
+      });
+    });
+
+    if (resent) {
+      await step('POST /auth/activate (activa la cuenta)', async () => {
+        const { data } = await request('POST', '/auth/activate', {
+          body: { token: resent.activationToken },
+          expect: [200],
+        });
+        if (data.activated !== true || data.user?.status !== 'ACTIVE') {
+          throw new Error('la cuenta no quedó activa');
+        }
+        return data;
+      });
+
+      await step('POST /auth/activate (código reutilizado → 400)', async () => {
+        await request('POST', '/auth/activate', {
+          body: { token: resent.activationToken },
+          expect: [400],
+        });
+      });
+    }
+
+    const doctorSession = await step('POST /auth/login (médico activado)', async () => {
+      const { data } = await request('POST', '/auth/login', {
+        body: { identifier: doctorLogin, password: professionalPassword },
+      });
+      if (!data.accessToken) throw new Error('sin accessToken');
+      if (!data.user?.roles?.includes('ROLE_MED') || !data.user.doctor) {
+        throw new Error('respuesta sin rol o perfil de médico');
+      }
+      return data;
+    });
+
+    if (doctorSession) {
+      await step('GET /auth/me?role=ROLE_MED (código legacy 1)', async () => {
+        const { data } = await request('GET', '/auth/me?role=ROLE_MED', {
+          token: doctorSession.accessToken,
+        });
+        if (data.activeRole !== 'ROLE_MED' || data.legacyRoleCode !== 1) {
+          throw new Error(`rol activo ${data.activeRole}/${data.legacyRoleCode}`);
+        }
+        return data;
+      });
+
+      await step('GET /auth/me?role=ROLE_INS (rol no asignado → 403)', async () => {
+        await request('GET', '/auth/me?role=ROLE_INS', {
+          token: doctorSession.accessToken,
+          expect: [403],
+        });
+      });
+
+      await step('GET /auth/me?role=ROLE_ROOT (rol inexistente → 400)', async () => {
+        await request('GET', '/auth/me?role=ROLE_ROOT', {
+          token: doctorSession.accessToken,
+          expect: [400],
+        });
+      });
+
+      await step('GET /auth/me (rol activo por defecto)', async () => {
+        const { data } = await request('GET', '/auth/me', {
+          token: doctorSession.accessToken,
+        });
+        if (data.activeRole !== 'ROLE_MED' || data.legacyRoleCode !== 1) {
+          throw new Error(`rol activo por defecto ${data.activeRole}/${data.legacyRoleCode}`);
+        }
+        return data;
+      });
+    }
+
+    await step('POST /auth/register/doctor (duplicado → 409)', async () => {
+      await request('POST', '/auth/register/doctor', {
+        expect: [409],
+        body: {
+          login: doctorLogin,
+          email: `otro.${doctorEmail}`,
+          password: professionalPassword,
+          nombres: 'Otro',
+          apellidos: 'Médico',
+        },
+      });
+    });
+  }
+
+  const institutionLogin = `smoke.ins.${smokeSuffix}`;
+  const institutionRuc = `179${String(Date.now()).slice(-10)}`;
+  const institutionRegistration = await step('POST /auth/register/institution', async () => {
+    const { data } = await request('POST', '/auth/register/institution', {
+      expect: [201],
+      body: {
+        login: institutionLogin,
+        email: `${institutionLogin}@example.com`,
+        password: professionalPassword,
+        nombre: 'Clínica Smoke',
+        razonSocial: 'Clínica Smoke S.A.',
+        ruc: institutionRuc,
+        telefono: '+593 2 555 0000',
+        direccion: 'Av. Prueba 123',
+        ciudad: 'Quito',
+      },
+    });
+    if (data.activationRequired !== true || data.user?.status !== 'PENDING') {
+      throw new Error('la institución no nació pendiente');
+    }
+    if (!data.user.roles?.includes('ROLE_INS') || data.user.institution?.ruc !== institutionRuc) {
+      throw new Error('perfil de institución incompleto');
+    }
+    if (!data.activationToken) throw new Error('sin activationToken en desarrollo');
+    return data;
+  });
+
+  if (institutionRegistration) {
+    const institutionActivated = await step('POST /auth/activate (institución)', async () => {
+      const { data } = await request('POST', '/auth/activate', {
+        body: { token: institutionRegistration.activationToken },
+        expect: [200],
+      });
+      if (data.activated !== true || data.user?.status !== 'ACTIVE') {
+        throw new Error('la institución no quedó activa');
+      }
+      return data;
+    });
+
+    if (institutionActivated) {
+      const institutionSession = await step('POST /auth/login (institución)', async () => {
+        const { data } = await request('POST', '/auth/login', {
+          body: { identifier: institutionLogin, password: professionalPassword },
+        });
+        if (!data.accessToken) throw new Error('sin accessToken');
+        if (!data.user?.roles?.includes('ROLE_INS') || !data.user.institution) {
+          throw new Error('respuesta sin rol o perfil de institución');
+        }
+        return data;
+      });
+
+      if (institutionSession) {
+        await step('GET /auth/me?role=ROLE_INS (código legacy 7)', async () => {
+          const { data } = await request('GET', '/auth/me?role=ROLE_INS', {
+            token: institutionSession.accessToken,
+          });
+          if (data.activeRole !== 'ROLE_INS' || data.legacyRoleCode !== 7) {
+            throw new Error(`rol activo ${data.activeRole}/${data.legacyRoleCode}`);
+          }
+          return data;
+        });
+      }
+    }
+  }
+
+  // Usuarios demo con perfil: secretaría, laboratorio e institución.
+  const demoProfiles = [
+    { login: 'secretaria', role: 'ROLE_SEC', code: 2, profile: 'secretary' },
+    { login: 'laboratorista', role: 'ROLE_LAB', code: 3, profile: 'laboratoryTechnician' },
+    { login: 'institucion', role: 'ROLE_INS', code: 7, profile: 'institution' },
+  ];
+  const demoTokens = {};
+  for (const demo of demoProfiles) {
+    const demoSession = await step(`POST /auth/login (${demo.login})`, async () => {
+      const { data } = await request('POST', '/auth/login', {
+        body: { identifier: demo.login, password: PASSWORD },
+      });
+      if (!data.accessToken) throw new Error('sin accessToken');
+      if (!data.user?.[demo.profile]) {
+        throw new Error(`la respuesta no trae ${demo.profile}`);
+      }
+      return data;
+    });
+
+    if (demoSession) {
+      demoTokens[demo.login] = demoSession.accessToken;
+      await step(`GET /auth/me?role=${demo.role} (usuario demo)`, async () => {
+        const { data } = await request('GET', `/auth/me?role=${demo.role}`, {
+          token: demoSession.accessToken,
+        });
+        if (data.activeRole !== demo.role || data.legacyRoleCode !== demo.code) {
+          throw new Error(`rol activo ${data.activeRole}/${data.legacyRoleCode}`);
+        }
+        if (!data[demo.profile]) throw new Error(`me sin ${demo.profile}`);
+        if (
+          demo.login === 'institucion' &&
+          (!data.institution.razonSocial || !data.institution.ruc)
+        ) {
+          throw new Error('institución demo sin razón social o RUC');
+        }
+        return data;
+      });
+    }
+  }
+
+  if (demoTokens.secretaria) {
+    await step('GET /auth/me?role=ROLE_ADMIN (rol no asignado a secretaría → 403)', async () => {
+      await request('GET', '/auth/me?role=ROLE_ADMIN', {
+        token: demoTokens.secretaria,
+        expect: [403],
+      });
+    });
+  }
+
   const specialties = await step('GET /catalog/specialties', async () => {
     const { data } = await request('GET', '/catalog/specialties');
     if (!Array.isArray(data.items) || data.items.length === 0) {

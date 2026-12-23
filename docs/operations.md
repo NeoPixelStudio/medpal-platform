@@ -17,6 +17,7 @@ La API valida el entorno al arrancar y falla si falta algo crítico.
 | `JWT_REFRESH_SECRET` | ✅ | Distinto del anterior |
 | `JWT_ACCESS_TTL` | — | `15m` por defecto |
 | `JWT_REFRESH_TTL` | — | `30d` por defecto |
+| `AUTH_ACTIVATION_TTL` | — | Vigencia del código de activación de cuentas profesionales (`48h` por defecto) |
 | `DEFAULT_TENANT_SLUG` | — | `medpal` |
 | `ENABLE_INPROCESS_JOBS` | — | `true` activa el barrido de citas vencidas |
 | `PAYPHONE_BASE_URL` | — | Base del checkout del proveedor |
@@ -52,6 +53,11 @@ La migración inicial (`20261211000000_init`) incluye:
 
 La migración `20261214000000_catalog_categories` añade las tablas `categories`
 y `specialty_categories`; es aditiva y no toca ninguna tabla existente.
+
+La migración `20261223120000_professional_auth` añade `ROLE_SEC`, `ROLE_LAB` y
+`ROLE_INS` al enum `roles`, las tablas `secretaries` y `laboratory_technicians`,
+el vínculo `institutions.user_id` (con razón social y RUC), la cédula/código
+SENESCYT del médico y el código de activación en `users`; es aditiva.
 
 ### Reconstruir la migración inicial
 
@@ -90,8 +96,10 @@ API_URL=http://localhost:4000/api/v1 node scripts/smoke.mjs
 ```
 
 Cubre: `/health/ready`, login, catálogo, disponibilidad, reserva idempotente con
-créditos, saldo y cancelación con reembolso. Falla con código distinto de cero si algo
-no cuadra, así que sirve como puerta de despliegue.
+créditos, saldo, cancelación con reembolso y auth de profesionales (registro de
+médico e institución, cuenta pendiente `403`, reenvío, activación, `me?role=`,
+códigos legacy y usuarios demo del seed). Falla con código distinto de cero si
+algo no cuadra, así que sirve como puerta de despliegue.
 
 El workflow `.github/workflows/ci.yml` levanta PostgreSQL (`pgvector`) y Redis como
 servicios y ejecuta lint, build, pruebas, validación del esquema, verificación de
@@ -129,5 +137,10 @@ El gateway habla MCP por stdio. La auditoría se escribe en `AGENT_AUDIT_LOG` (p
 
 - La integración real con Payphone queda detrás de `PAYPHONE_BASE_URL`; el contrato de webhook ya está implementado y firmado.
 - RLS de PostgreSQL está documentada en el ADR 0004 pero no activada (una sola empresa hoy).
-- Recuperación de contraseña y verificación de correo aún no tienen endpoint.
+- La recuperación de contraseña y el cambio de correo aún no tienen endpoint.
+- El código de activación de cuentas profesionales solo se entrega en la
+  respuesta fuera de producción (`NODE_ENV !== 'production'`): falta integrar
+  el envío por correo para abrir el registro en producción.
+- Las altas de secretaría y laboratorista desde administración (`newRole` /
+  `requestNewRole` legacy) quedan para el módulo de equipo/admin.
 - Notificaciones (email/push) y contenido editable están en el esquema, sin endpoints todavía.
