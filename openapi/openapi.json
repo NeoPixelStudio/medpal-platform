@@ -78,6 +78,134 @@
         ]
       }
     },
+    "/api/v1/auth/register/doctor": {
+      "post": {
+        "operationId": "AuthController_registerDoctor",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterDoctorDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Registro de médico: crea la cuenta pendiente de activación y su perfil profesional",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/register/institution": {
+      "post": {
+        "operationId": "AuthController_registerInstitution",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterInstitutionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Registro de institución: crea la cuenta pendiente de activación y su perfil",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/activate": {
+      "post": {
+        "operationId": "AuthController_activate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivateAccountDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Activa una cuenta profesional pendiente con el código de activación",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/activate/resend": {
+      "post": {
+        "operationId": "AuthController_resendActivation",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResendActivationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Reenvía el código de activación (invalida el anterior; responde igual exista o no)",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "operationId": "AuthController_login",
@@ -175,7 +303,15 @@
     "/api/v1/auth/me": {
       "get": {
         "operationId": "AuthController_me",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "role",
+            "required": false,
+            "in": "query",
+            "description": "Rol activo solicitado (ROLE_MED, ROLE_SEC, ROLE_LAB, ROLE_INS, ROLE_CLI, ...). Si no se envía, se elige por prioridad.",
+            "schema": {}
+          }
+        ],
         "responses": {
           "200": {
             "description": ""
@@ -186,7 +322,7 @@
             "bearer": []
           }
         ],
-        "summary": "Perfil del usuario autenticado",
+        "summary": "Perfil del usuario autenticado, con rol activo y código legacy",
         "tags": [
           "Auth"
         ]
@@ -1246,8 +1382,7 @@
         "type": "object",
         "properties": {
           "login": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9._-]{4,40}$"
+            "type": "string"
           },
           "email": {
             "type": "string",
@@ -1289,6 +1424,141 @@
           "password",
           "nombres",
           "apellidos"
+        ]
+      },
+      "RegisterDoctorDto": {
+        "type": "object",
+        "properties": {
+          "login": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 160,
+            "format": "email"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 128
+          },
+          "nombres": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 80
+          },
+          "apellidos": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 80
+          },
+          "cedulaIdentidad": {
+            "type": "string",
+            "description": "Cédula de identidad (10 dígitos en Ecuador).",
+            "pattern": "^\\d{10}$"
+          },
+          "telefono": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "msp": {
+            "type": "string",
+            "description": "Registro médico del Ministerio de Salud Pública.",
+            "maxLength": 40
+          },
+          "codigoSenescyt": {
+            "type": "string",
+            "description": "Código de la SENESCYT.",
+            "maxLength": 60
+          }
+        },
+        "required": [
+          "login",
+          "email",
+          "password",
+          "nombres",
+          "apellidos"
+        ]
+      },
+      "RegisterInstitutionDto": {
+        "type": "object",
+        "properties": {
+          "login": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 160,
+            "format": "email"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 128
+          },
+          "nombre": {
+            "type": "string",
+            "description": "Nombre comercial de la institución.",
+            "minLength": 2,
+            "maxLength": 120
+          },
+          "razonSocial": {
+            "type": "string",
+            "description": "Razón social.",
+            "minLength": 2,
+            "maxLength": 160
+          },
+          "ruc": {
+            "type": "string",
+            "description": "RUC ecuatoriano (13 dígitos).",
+            "pattern": "^\\d{13}$"
+          },
+          "telefono": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "direccion": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "ciudad": {
+            "type": "string",
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "login",
+          "email",
+          "password",
+          "nombre"
+        ]
+      },
+      "ActivateAccountDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Código de activación recibido por correo.",
+            "minLength": 20,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "ResendActivationDto": {
+        "type": "object",
+        "properties": {
+          "identifier": {
+            "type": "string",
+            "description": "Login o correo electrónico de la cuenta pendiente.",
+            "minLength": 3,
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "identifier"
         ]
       },
       "LoginDto": {

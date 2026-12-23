@@ -16,6 +16,9 @@ export interface AuthenticatedUser {
   roles: Role[];
   clientId?: string;
   doctorId?: string;
+  secretaryId?: string;
+  laboratoryTechnicianId?: string;
+  institutionId?: string;
   sessionId?: string;
 }
 

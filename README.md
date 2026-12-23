@@ -144,7 +144,9 @@ Revisa [`.env.example`](.env.example) y [`docs/operations.md`](docs/operations.m
 
 1. Validar la integración real en un entorno con PostgreSQL (el CI ya la ejecuta en cada push) y crear los entornos de staging.
 2. Activar módulos en `appMedpal` uno por uno (`docs/frontend-migration.md`); el SDK ya está integrado con el interruptor apagado.
-3. Diseñar la migración de `auth` (sesión, roles y mapeo de `cliente`/`empresa`).
+3. Migrar `webmedpal` por módulos: el backend de auth de profesionales ya está
+   en v1 (`docs/adr/0009-auth-profesionales-v1.md`); sigue el adaptador del
+   panel y el catálogo en modo administración (`docs/web-panel-migration.md`).
 4. Worker BullMQ para expiración de citas, correos y recordatorios.
 5. Herramientas de escritura del agente con aprobación humana y RAG.
 6. Pruebas de integración de concurrencia (reservas simultáneas) y del webhook firmado.

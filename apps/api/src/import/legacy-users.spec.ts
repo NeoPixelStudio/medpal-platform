@@ -58,6 +58,11 @@ describe('parseRoles', () => {
   it('normaliza CSV y arreglos', () => {
     assert.deepEqual(parseRoles('ROLE_CLI, role_med').roles, [Role.ROLE_CLI, Role.ROLE_MED]);
     assert.deepEqual(parseRoles(['ROLE_ADMIN']).roles, [Role.ROLE_ADMIN]);
+    assert.deepEqual(parseRoles('ROLE_SEC,ROLE_LAB,ROLE_INS').roles, [
+      Role.ROLE_SEC,
+      Role.ROLE_LAB,
+      Role.ROLE_INS,
+    ]);
   });
 
   it('reporta roles desconocidos en vez de adivinar', () => {
@@ -160,6 +165,19 @@ describe('mapLegacyUser', () => {
     if (!result.ok) {
       assert.ok(result.issues.some((item) => item.code === 'UNKNOWN_ROLE'));
     }
+  });
+
+  it('acepta roles de secretaría, laboratorio e institución y avisa que su perfil no se importa', () => {
+    const result = mapLegacyUser(
+      baseRecord({ roles: 'ROLE_SEC', cliente: undefined }),
+      TENANT,
+      0,
+    );
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    assert.deepEqual(result.value.roles, [Role.ROLE_SEC]);
+    assert.equal(result.value.client, null);
+    assert.ok(result.warnings.some((item) => item.code === 'PROFILE_UNMAPPED'));
   });
 
   it('rechaza un perfil sin nombres', () => {

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -10,13 +11,44 @@ import { JwtService } from '@nestjs/jwt';
 import { Prisma, Role, UserStatus } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { PrismaService } from '../../prisma/prisma.service';
-import type { ChangePasswordDto, LoginDto, RegisterDto } from './dto/auth.dto';
+import {
+  createActivationGrant,
+  hashActivationToken,
+  isActivationExpired,
+  type ActivationGrant,
+} from './activation';
+import { resolveActiveRole } from './auth-roles';
+import type {
+  ActivateAccountDto,
+  ChangePasswordDto,
+  LoginDto,
+  RegisterDoctorDto,
+  RegisterDto,
+  RegisterInstitutionDto,
+  ResendActivationDto,
+} from './dto/auth.dto';
 
 const BCRYPT_ROUNDS = 12;
 
-type SessionUser = Prisma.UserGetPayload<{
-  include: { client: true; doctor: true };
-}>;
+const SESSION_USER_INCLUDE = {
+  client: true,
+  doctor: true,
+  secretary: true,
+  laboratoryTechnician: true,
+  institution: true,
+} as const;
+
+const SESSION_USER_WITH_TENANT_INCLUDE = {
+  ...SESSION_USER_INCLUDE,
+  tenant: true,
+} as const;
+
+type SessionUser = Prisma.UserGetPayload<{ include: typeof SESSION_USER_INCLUDE }>;
+
+const optionalText = (value?: string): string | undefined => {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : undefined;
+};
 
 export interface RequestMeta {
   ip?: string;
@@ -34,12 +66,34 @@ export interface AuthResponse extends IssuedTokens {
   user: ReturnType<AuthService['toUserSummary']>;
 }
 
+export interface ProfessionalRegistrationResponse {
+  user: ReturnType<AuthService['toUserSummary']>;
+  activationRequired: true;
+  activationExpiresAt: string;
+  /** Solo se expone fuera de producción; en producción se envía por correo. */
+  activationToken?: string;
+}
+
+export interface ResendActivationResponse {
+  message: string;
+  /** Solo se expone fuera de producción; en producción se envía por correo. */
+  activationToken?: string;
+}
+
+export interface ActivationResponse {
+  activated: true;
+  user: ReturnType<AuthService['toUserSummary']>;
+}
+
 interface AccessPayload {
   sub: string;
   tid: string;
   roles: Role[];
   cid?: string;
   did?: string;
+  sid?: string;
+  lid?: string;
+  iid?: string;
   typ: 'access';
 }
 
@@ -92,7 +146,7 @@ export class AuthService {
             },
           },
         },
-        include: { client: true, doctor: true },
+        include: SESSION_USER_INCLUDE,
       });
 
       if (!created.client) {
@@ -110,6 +164,230 @@ export class AuthService {
     return { ...tokens, user: this.toUserSummary(user) };
   }
 
+  /**
+   * Registro de un médico. La cuenta nace PENDING y sin sesión: se activa con
+   * el código enviado al correo (en desarrollo se devuelve en la respuesta).
+   * El rol y el perfil se fijan en el servidor; el DTO no acepta `role`.
+   */
+  async registerDoctor(
+    dto: RegisterDoctorDto,
+    tenantId: string,
+  ): Promise<ProfessionalRegistrationResponse> {
+    const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
+    const email = dto.email.trim().toLowerCase();
+    const grant = this.createActivationGrant();
+
+    let user: SessionUser;
+    try {
+      user = await this.prisma.$transaction(async (tx) => {
+        const duplicate = await tx.user.findFirst({
+          where: { tenantId, OR: [{ login: dto.login }, { email }] },
+          select: { id: true },
+        });
+        if (duplicate) {
+          throw new ConflictException('El login o el correo ya están registrados');
+        }
+
+        if (dto.cedulaIdentidad) {
+          const duplicateCedula = await tx.doctor.findFirst({
+            where: { tenantId, cedulaIdentidad: dto.cedulaIdentidad },
+            select: { id: true },
+          });
+          if (duplicateCedula) {
+            throw new ConflictException('La cédula ya está registrada');
+          }
+        }
+
+        return tx.user.create({
+          data: {
+            tenantId,
+            login: dto.login,
+            email,
+            passwordHash,
+            roles: [Role.ROLE_MED],
+            status: UserStatus.PENDING,
+            activationTokenHash: grant.tokenHash,
+            activationExpiresAt: grant.expiresAt,
+            doctor: {
+              create: {
+                tenantId,
+                nombres: dto.nombres.trim(),
+                apellidos: dto.apellidos.trim(),
+                cedulaIdentidad: optionalText(dto.cedulaIdentidad),
+                numeroTelefono: optionalText(dto.telefono),
+                msp: optionalText(dto.msp),
+                codigoSenescyt: optionalText(dto.codigoSenescyt),
+                medVisible: false,
+                medActivo: true,
+              },
+            },
+          },
+          include: SESSION_USER_INCLUDE,
+        });
+      });
+    } catch (error) {
+      throw this.toConflict(error);
+    }
+
+    return this.pendingRegistrationResponse(user, grant);
+  }
+
+  /**
+   * Registro de una institución de salud. La cuenta nace PENDING y sin sesión;
+   * el rol ROLE_INS y el perfil Institution se fijan en el servidor.
+   */
+  async registerInstitution(
+    dto: RegisterInstitutionDto,
+    tenantId: string,
+  ): Promise<ProfessionalRegistrationResponse> {
+    const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
+    const email = dto.email.trim().toLowerCase();
+    const ruc = optionalText(dto.ruc);
+    const grant = this.createActivationGrant();
+
+    let user: SessionUser;
+    try {
+      user = await this.prisma.$transaction(async (tx) => {
+        const duplicate = await tx.user.findFirst({
+          where: { tenantId, OR: [{ login: dto.login }, { email }] },
+          select: { id: true },
+        });
+        if (duplicate) {
+          throw new ConflictException('El login o el correo ya están registrados');
+        }
+
+        if (ruc) {
+          const duplicateRuc = await tx.institution.findFirst({
+            where: { tenantId, ruc },
+            select: { id: true },
+          });
+          if (duplicateRuc) {
+            throw new ConflictException('El RUC ya está registrado');
+          }
+        }
+
+        return tx.user.create({
+          data: {
+            tenantId,
+            login: dto.login,
+            email,
+            passwordHash,
+            roles: [Role.ROLE_INS],
+            status: UserStatus.PENDING,
+            activationTokenHash: grant.tokenHash,
+            activationExpiresAt: grant.expiresAt,
+            institution: {
+              create: {
+                tenantId,
+                nombre: dto.nombre.trim(),
+                razonSocial: optionalText(dto.razonSocial),
+                ruc,
+                telefono: optionalText(dto.telefono),
+                direccion: optionalText(dto.direccion),
+                ciudad: optionalText(dto.ciudad),
+              },
+            },
+          },
+          include: SESSION_USER_INCLUDE,
+        });
+      });
+    } catch (error) {
+      throw this.toConflict(error);
+    }
+
+    return this.pendingRegistrationResponse(user, grant);
+  }
+
+  /**
+   * Activa una cuenta PENDING con el código de un solo uso. La actualización
+   * exige que el hash siga siendo el vigente, esté pendiente y no haya vencido,
+   * para que dos activaciones simultáneas no se pisen.
+   */
+  async activate(dto: ActivateAccountDto, tenantId: string): Promise<ActivationResponse> {
+    const tokenHash = hashActivationToken(dto.token.trim());
+    const now = new Date();
+
+    const user = await this.prisma.user.findFirst({
+      where: { tenantId, activationTokenHash: tokenHash, deletedAt: null },
+      select: { id: true, status: true, emailVerifiedAt: true, activationExpiresAt: true },
+    });
+
+    if (
+      !user ||
+      user.status !== UserStatus.PENDING ||
+      isActivationExpired(user.activationExpiresAt, now)
+    ) {
+      throw new BadRequestException('El código de activación no es válido o expiró');
+    }
+
+    const updated = await this.prisma.user.updateMany({
+      where: {
+        id: user.id,
+        tenantId,
+        activationTokenHash: tokenHash,
+        status: UserStatus.PENDING,
+        deletedAt: null,
+        activationExpiresAt: { gt: now },
+      },
+      data: {
+        status: UserStatus.ACTIVE,
+        emailVerifiedAt: user.emailVerifiedAt ?? now,
+        activationTokenHash: null,
+        activationExpiresAt: null,
+      },
+    });
+    if (updated.count !== 1) {
+      throw new BadRequestException('El código de activación no es válido o expiró');
+    }
+
+    const activated = await this.prisma.user.findUniqueOrThrow({
+      where: { id: user.id },
+      include: SESSION_USER_INCLUDE,
+    });
+    return { activated: true, user: this.toUserSummary(activated) };
+  }
+
+  /**
+   * Reenvía el código de activación. Siempre responde igual exista o no la
+   * cuenta, para no permitir enumerar usuarios. Al generar un código nuevo, el
+   * anterior deja de servir.
+   */
+  async resendActivation(
+    dto: ResendActivationDto,
+    tenantId: string,
+  ): Promise<ResendActivationResponse> {
+    const identifier = dto.identifier.trim();
+    const message =
+      'Si la cuenta existe y está pendiente de activación, enviaremos un nuevo código al correo registrado.';
+
+    const user = await this.prisma.user.findFirst({
+      where: {
+        tenantId,
+        deletedAt: null,
+        status: UserStatus.PENDING,
+        OR: [{ login: identifier }, { email: identifier.toLowerCase() }],
+      },
+      select: { id: true },
+    });
+    if (!user) {
+      return { message };
+    }
+
+    const grant = this.createActivationGrant();
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        activationTokenHash: grant.tokenHash,
+        activationExpiresAt: grant.expiresAt,
+      },
+    });
+
+    return {
+      message,
+      ...(this.exposeActivationToken() ? { activationToken: grant.token } : {}),
+    };
+  }
+
   async login(dto: LoginDto, tenantId: string, meta: RequestMeta): Promise<AuthResponse> {
     const identifier = dto.identifier.trim();
     const user = await this.prisma.user.findFirst({
@@ -118,7 +396,7 @@ export class AuthService {
         deletedAt: null,
         OR: [{ login: identifier }, { email: identifier.toLowerCase() }],
       },
-      include: { client: true, doctor: true },
+      include: SESSION_USER_INCLUDE,
     });
 
     if (!user) {
@@ -131,6 +409,11 @@ export class AuthService {
       throw new UnauthorizedException('Credenciales incorrectas');
     }
 
+    if (user.status === UserStatus.PENDING) {
+      throw new ForbiddenException(
+        'La cuenta está pendiente de activación. Revisa tu correo o solicita un nuevo código de activación.',
+      );
+    }
     if (user.status !== UserStatus.ACTIVE) {
       throw new ForbiddenException('La cuenta no está activa. Contacta a soporte.');
     }
@@ -161,7 +444,7 @@ export class AuthService {
     const tokenHash = this.hashToken(refreshToken);
     const stored = await this.prisma.refreshToken.findUnique({
       where: { tokenHash },
-      include: { user: { include: { client: true, doctor: true } } },
+      include: { user: { include: SESSION_USER_INCLUDE } },
     });
 
     if (!stored) {
@@ -229,16 +512,36 @@ export class AuthService {
     ]);
   }
 
-  async me(userId: string) {
+  /**
+   * Perfil del usuario autenticado. Con `?role=` resuelve el rol activo que
+   * pidió el panel (equivalente a `currentUser?role=` legacy): un rol no
+   * asignado responde 403 y un rol inexistente 400.
+   */
+  async me(userId: string, requestedRole?: string | string[]) {
     const user = await this.prisma.user.findFirst({
       where: { id: userId, deletedAt: null },
-      include: { client: true, doctor: true, tenant: true },
+      include: SESSION_USER_WITH_TENANT_INCLUDE,
     });
     if (!user) {
       throw new UnauthorizedException('Sesión no válida');
     }
+
+    if (Array.isArray(requestedRole)) {
+      throw new BadRequestException('El rol solicitado no es válido');
+    }
+
+    const resolution = resolveActiveRole(user.roles, requestedRole);
+    if (!resolution.ok) {
+      if (resolution.reason === 'unknown-role') {
+        throw new BadRequestException('El rol solicitado no es válido');
+      }
+      throw new ForbiddenException('El usuario no tiene el rol solicitado');
+    }
+
     return {
       ...this.toUserSummary(user),
+      activeRole: resolution.role,
+      legacyRoleCode: resolution.legacyRoleCode,
       tenant: {
         id: user.tenant.id,
         slug: user.tenant.slug,
@@ -273,7 +576,78 @@ export class AuthService {
             medVisible: user.doctor.medVisible,
           }
         : null,
+      secretary: user.secretary
+        ? {
+            id: user.secretary.id,
+            nombres: user.secretary.nombres,
+            apellidos: user.secretary.apellidos,
+            telefono: user.secretary.telefono,
+          }
+        : null,
+      laboratoryTechnician: user.laboratoryTechnician
+        ? {
+            id: user.laboratoryTechnician.id,
+            nombres: user.laboratoryTechnician.nombres,
+            apellidos: user.laboratoryTechnician.apellidos,
+            telefono: user.laboratoryTechnician.telefono,
+          }
+        : null,
+      institution: user.institution
+        ? {
+            id: user.institution.id,
+            nombre: user.institution.nombre,
+            razonSocial: user.institution.razonSocial,
+            ruc: user.institution.ruc,
+            telefono: user.institution.telefono,
+            direccion: user.institution.direccion,
+            ciudad: user.institution.ciudad,
+          }
+        : null,
     };
+  }
+
+  private pendingRegistrationResponse(
+    user: SessionUser,
+    grant: ActivationGrant,
+  ): ProfessionalRegistrationResponse {
+    return {
+      user: this.toUserSummary(user),
+      activationRequired: true,
+      activationExpiresAt: grant.expiresAt.toISOString(),
+      ...(this.exposeActivationToken() ? { activationToken: grant.token } : {}),
+    };
+  }
+
+  private createActivationGrant(): ActivationGrant {
+    const ttl = this.parseTtl(this.config.getOrThrow<string>('auth.activationTtl'));
+    return createActivationGrant(new Date(), ttl);
+  }
+
+  /** En producción el código de activación nunca viaja en la respuesta. */
+  private exposeActivationToken(): boolean {
+    return !this.config.get<boolean>('isProduction');
+  }
+
+  private toConflict(error: unknown): Error {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      const target = Array.isArray(error.meta?.target)
+        ? (error.meta?.target as string[]).join(',')
+        : String(error.meta?.target ?? '');
+      if (target.includes('cedula')) {
+        return new ConflictException('La cédula ya está registrada');
+      }
+      if (target.includes('ruc')) {
+        return new ConflictException('El RUC ya está registrado');
+      }
+      if (target.includes('email')) {
+        return new ConflictException('El correo ya está registrado');
+      }
+      if (target.includes('login')) {
+        return new ConflictException('El login ya está registrado');
+      }
+      return new ConflictException('Ya existe una cuenta con esos datos');
+    }
+    return error instanceof Error ? error : new Error(String(error));
   }
 
   private async issueTokens(user: SessionUser, meta: RequestMeta): Promise<IssuedTokens> {
@@ -288,6 +662,9 @@ export class AuthService {
       roles: user.roles,
       cid: user.client?.id,
       did: user.doctor?.id,
+      sid: user.secretary?.id,
+      lid: user.laboratoryTechnician?.id,
+      iid: user.institution?.id,
       typ: 'access',
     };
 

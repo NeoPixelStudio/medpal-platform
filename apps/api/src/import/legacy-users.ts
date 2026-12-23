@@ -19,7 +19,22 @@ export const KNOWN_ROLES: readonly Role[] = [
   Role.ROLE_MED,
   Role.ROLE_ADMIN,
   Role.ROLE_SUPPORT,
+  Role.ROLE_SEC,
+  Role.ROLE_LAB,
+  Role.ROLE_INS,
 ];
+
+/**
+ * Roles que el importador acepta pero cuyo perfil aún no se mapea:
+ * `Secretary`, `LaboratoryTechnician` e `Institution` se crean en v1 al
+ * registrarse; el usuario importado conserva el rol y se avisa en el reporte.
+ */
+const PROFILE_ROLE_LABELS: Partial<Record<Role, string>> = {
+  [Role.ROLE_SEC]: 'secretaría',
+  [Role.ROLE_LAB]: 'laboratorio',
+  [Role.ROLE_INS]: 'institución',
+};
+const UNMAPPED_PROFILE_ROLES = new Set<Role>([Role.ROLE_SEC, Role.ROLE_LAB, Role.ROLE_INS]);
 
 const ROLE_SET = new Set<string>(KNOWN_ROLES);
 const STATUS_SET = new Set<string>(Object.values(UserStatus));
@@ -37,6 +52,7 @@ export type IssueCode =
   | 'INVALID_EMAIL'
   | 'NO_ROLE'
   | 'UNKNOWN_ROLE'
+  | 'PROFILE_UNMAPPED'
   | 'MISSING_NAMES'
   | 'INVALID_CREDITS'
   | 'CREDITS_WITHOUT_CLIENT'
@@ -458,6 +474,15 @@ export const mapLegacyUser = (
     'authorities',
   ]);
   const { roles, unknown: unknownRoles } = parseRoles(roleSource);
+  const unmappedProfiles = roles
+    .filter((role) => UNMAPPED_PROFILE_ROLES.has(role))
+    .map((role) => PROFILE_ROLE_LABELS[role]);
+  if (unmappedProfiles.length > 0) {
+    warning(
+      'PROFILE_UNMAPPED',
+      `El perfil de ${unmappedProfiles.join(', ')} aún no se importa; el usuario se crea solo con su rol`,
+    );
+  }
   if (unknownRoles.length > 0) {
     error('UNKNOWN_ROLE', `Roles desconocidos: ${unknownRoles.join(', ')}`);
   }

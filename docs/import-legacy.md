@@ -83,7 +83,7 @@ cuarta es inválida a propósito.
 | `login` (o cédula si falta) | `User.login` |
 | `email` | `User.email` (minúsculas; vacío → `NULL`) |
 | `passwordHash` | `User.passwordHash` (se quita `{bcrypt}`) |
-| `auth` / `roles` | `User.roles` (`ROLE_CLI`, `ROLE_MED`, `ROLE_ADMIN`, `ROLE_SUPPORT`) |
+| `auth` / `roles` | `User.roles` (los 7 roles: `ROLE_CLI`, `ROLE_MED`, `ROLE_ADMIN`, `ROLE_SUPPORT`, `ROLE_SEC`, `ROLE_LAB`, `ROLE_INS`) |
 | `cuentaActiva` / `status` | `User.status` |
 | `registro_date` / `createdAt` | `User.createdAt` |
 | `cliente.id` | `Client.id` (se preserva si es UUID) |
@@ -94,7 +94,11 @@ cuarta es inválida a propósito.
 Reglas deliberadas:
 
 - **Roles estrictos**: un rol desconocido bloquea el registro. No se conceden
-  permisos por aproximación.
+  permisos por aproximación. Se aceptan los 7 roles de v1; los usuarios con
+  `ROLE_SEC`, `ROLE_LAB` o `ROLE_INS` se importan con su rol pero **sin perfil**
+  (`Secretary`, `LaboratoryTechnician`, `Institution`) y el reporte emite el
+  warning `PROFILE_UNMAPPED`. El perfil se completa cuando exista el módulo de
+  equipo/admin o al registrarse en v1.
 - **Sin contraseñas inventadas**: si no hay hash bcrypt válido, el registro se
   rechaza. Nunca se escribe una contraseña provisional.
 - **Estado**: se usa `status` si es válido; si no, `deletedAt` → `DELETED`,
@@ -174,7 +178,8 @@ ventana de mantenimiento.
 
 1. `npm run lint` y `npm test -w @medpal/api`.
 2. Ensayo contra staging y revisión del reporte: cero `INVALID_*` y
-   `UNKNOWN_ROLE`.
+   `UNKNOWN_ROLE`; los `PROFILE_UNMAPPED` son esperados hasta el módulo de
+   equipo/admin.
 3. Importación con `--limit 20 --apply` y login de una cuenta de prueba.
 4. `GET /api/v1/auth/me` devuelve el rol y el perfil esperados.
 5. Comparar una muestra contra el legacy: rol, nombres, cédula y saldo.

@@ -153,6 +153,8 @@ async function main() {
 
   // ── Institución ──
   const institutionName = 'Clínica Medpal';
+  const institutionRazonSocial = 'Clínica Medpal S.A.';
+  const institutionRuc = '1790012345001';
   let institution = await prisma.institution.findFirst({
     where: { tenantId, nombre: institutionName },
   });
@@ -161,12 +163,22 @@ async function main() {
       data: {
         tenantId,
         nombre: institutionName,
+        razonSocial: institutionRazonSocial,
+        ruc: institutionRuc,
         telefono: '+593 2 000 0000',
         direccion: 'Av. República E7-100',
         ciudad: 'Quito',
         pais: 'Ecuador',
         latitud: -0.1807,
         longitud: -78.4678,
+      },
+    });
+  } else if (!institution.razonSocial || !institution.ruc) {
+    institution = await prisma.institution.update({
+      where: { id: institution.id },
+      data: {
+        razonSocial: institution.razonSocial ?? institutionRazonSocial,
+        ruc: institution.ruc ?? institutionRuc,
       },
     });
   }
@@ -323,6 +335,65 @@ async function main() {
     roles: [Role.ROLE_SUPPORT],
   });
 
+  const secretaryUser = await ensureUser(tenantId, {
+    login: 'secretaria',
+    email: 'secretaria@medpal.com.ec',
+    passwordHash,
+    roles: [Role.ROLE_SEC],
+  });
+  const secretaryProfile = await prisma.secretary.findUnique({
+    where: { userId: secretaryUser.id },
+  });
+  if (!secretaryProfile) {
+    await prisma.secretary.create({
+      data: {
+        tenantId,
+        userId: secretaryUser.id,
+        nombres: 'Sofía',
+        apellidos: 'Rojas',
+        telefono: '+593 99 100 0001',
+      },
+    });
+  }
+
+  const laboratoryUser = await ensureUser(tenantId, {
+    login: 'laboratorista',
+    email: 'laboratorista@medpal.com.ec',
+    passwordHash,
+    roles: [Role.ROLE_LAB],
+  });
+  const laboratoryProfile = await prisma.laboratoryTechnician.findUnique({
+    where: { userId: laboratoryUser.id },
+  });
+  if (!laboratoryProfile) {
+    await prisma.laboratoryTechnician.create({
+      data: {
+        tenantId,
+        userId: laboratoryUser.id,
+        nombres: 'Diego',
+        apellidos: 'Salazar',
+        telefono: '+593 99 100 0002',
+      },
+    });
+  }
+
+  const institutionUser = await ensureUser(tenantId, {
+    login: 'institucion',
+    email: 'institucion@medpal.com.ec',
+    passwordHash,
+    roles: [Role.ROLE_INS],
+  });
+  if (!institution.userId) {
+    institution = await prisma.institution.update({
+      where: { id: institution.id },
+      data: {
+        userId: institutionUser.id,
+        razonSocial: institution.razonSocial ?? institutionRazonSocial,
+        ruc: institution.ruc ?? institutionRuc,
+      },
+    });
+  }
+
   // ── Paciente de prueba con créditos ──
   const patient = await prisma.user.findFirst({
     where: { tenantId, login: 'paciente' },
@@ -427,7 +498,7 @@ async function main() {
 
   console.log('\nSeed completado.');
   console.log(`Contraseña de demostración: ${DEMO_PASSWORD}`);
-  console.log('Usuarios: admin, soporte, paciente, dra.vargas, dr.mendoza, dra.ponce');
+  console.log('Usuarios: admin, soporte, paciente, secretaria, laboratorista, institucion, dra.vargas, dr.mendoza, dra.ponce');
 }
 
 async function ensureUser(
@@ -441,12 +512,12 @@ async function ensureUser(
 ) {
   const existing = await prisma.user.findFirst({
     where: { tenantId, login: data.login },
-    select: { id: true },
   });
-  if (!existing) {
-    await prisma.user.create({ data: { tenantId, ...data } });
-    console.log(`Usuario de operación listo: ${data.login}`);
-  }
+  if (existing) return existing;
+
+  const created = await prisma.user.create({ data: { tenantId, ...data } });
+  console.log(`Usuario de operación listo: ${data.login}`);
+  return created;
 }
 
 main()

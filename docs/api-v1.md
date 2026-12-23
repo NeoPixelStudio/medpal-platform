@@ -33,11 +33,40 @@
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
 | POST | `/auth/register` | — | Registro de paciente + cuenta de créditos |
-| POST | `/auth/login` | — | Login por `login` o correo |
+| POST | `/auth/register/doctor` | — | Registro de médico; cuenta `PENDING` con perfil `doctor` (`medVisible: false`, `medActivo: true`) |
+| POST | `/auth/register/institution` | — | Registro de institución; cuenta `PENDING` con perfil `institution` |
+| POST | `/auth/activate` | — | Activa una cuenta `PENDING` con el código de un solo uso |
+| POST | `/auth/activate/resend` | — | Reenvía el código (invalida el anterior); `202` siempre igual |
+| POST | `/auth/login` | — | Login por `login` o correo; cuenta `PENDING` → `403` |
 | POST | `/auth/refresh` | — | Renueva tokens (rotación y detección de reúso) |
 | POST | `/auth/logout` | Bearer | Revoca el refresh token |
-| GET | `/auth/me` | Bearer | Perfil y tenant |
+| GET | `/auth/me` | Bearer | Perfil, `activeRole`, `legacyRoleCode` y tenant; acepta `role` |
 | PATCH | `/auth/password` | Bearer | Cambia contraseña y revoca sesiones |
+
+Reglas de auth de profesionales ([ADR 0009](adr/0009-auth-profesionales-v1.md)):
+
+- Roles: `ROLE_CLI`, `ROLE_MED`, `ROLE_ADMIN`, `ROLE_SUPPORT`, `ROLE_SEC`,
+  `ROLE_LAB`, `ROLE_INS`. El rol y el perfil los fija el servidor; los DTO de
+  registro no aceptan `role`.
+- Los registros de médico e institución responden `201` con
+  `{ user, activationRequired: true, activationExpiresAt, activationToken? }`,
+  sin tokens de sesión. `activationToken` solo aparece fuera de producción
+  (`NODE_ENV !== 'production'`); el TTL es `AUTH_ACTIVATION_TTL` (48 h).
+- `POST /auth/activate` recibe `{ token }` y responde `200`
+  `{ activated: true, user }`; un código vencido, reutilizado o inválido
+  responde `400`. No emite tokens: luego se inicia sesión.
+- `POST /auth/activate/resend` recibe `{ identifier }` (login o correo) y
+  responde `202` `{ message, activationToken? }` aunque la cuenta no exista.
+- Login con cuenta `PENDING` → `403` «La cuenta está pendiente de activación.
+  Revisa tu correo o solicita un nuevo código de activación.».
+- `GET /auth/me?role=ROLE_*` equivale a `currentUser?role=` legacy: sin `role`
+  elige por prioridad (`ROLE_ADMIN`, `ROLE_SUPPORT`, `ROLE_MED`, `ROLE_SEC`,
+  `ROLE_LAB`, `ROLE_INS`, `ROLE_CLI`); rol no asignado → `403`; rol inexistente
+  → `400`. `legacyRoleCode` mapea a los códigos `r` legacy: 1 médico, 2
+  secretaría, 3 laboratorio, 4 paciente, 5 soporte, 6 admin, 7 institución.
+- `UserSummary` incluye `client`, `doctor`, `secretary`, `laboratoryTechnician`
+  e `institution` (cada uno `null` si no aplica).
+- Throttle: login 20/min, registro 5/min, activar 10/min, reenviar 5/min.
 
 ### Catálogo (público)
 
