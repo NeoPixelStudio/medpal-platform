@@ -1,6 +1,8 @@
 # Adaptador de auth de `webmedpal` contra la API v1
 
-- Estado: diseño aprobado (2026-12-28); implementación en curso por pasos.
+- Estado: MVP implementado (2026-12-28, pasos 0–5) en la rama
+  `feat/auth-adapter-v1` de `webmedpal`; verificado con tests unitarios y build.
+  Smoke contra la API local pendiente (requiere PostgreSQL/Docker).
 - Alcance: módulo `auth` del panel web de profesionales (`webmedpal`): login,
   sesión/`me`, refresh, logout, registro de médico e institución, activación,
   reenvío y cambio de contraseña.
@@ -212,17 +214,19 @@ toLegacyDataUser(me) = {
 
 ## 5. Plan por pasos
 
-| Paso | Contenido | Verificación |
-|---|---|---|
-| 0. Configuración | `urls.js` con `REACT_APP_API_URL`; `src/config/auth.js`; `.env.example` y README; guardrail de desarrollo | Build; tests de `config/auth`; en `provider=legacy` el login legacy sigue igual; en `provider=v1` sin URL/tenant falla cerrado |
-| 1. Núcleo del adaptador | `session.js`, `http.js` (headers, timeout, ProblemDetails, refresh single-flight), `authClient.js`, `mappers.js`, `index.js` | Tests unitarios con `fetch` mockeado (`CI=true npm test -- --watchAll=false`) |
-| 2. Sesión v1 en Redux | Ramas v1 en `loginFetch`, `currentUser`, `loadProfile`, `startValidateUserRole`, `cerrarSesion`; `store.js`; guard Socket; `SesionV1` y `App.js` | Smoke contra API local con usuarios demo |
-| 3. Rol activo y refresco | `rolUpdate` v1; `403`/`401`; sincronización entre pestañas | Smoke multirrol y token caducado |
-| 4. Registro y activación | `Register.jsx` v1; `CuentaActivacion` + reenvío; ocultar recuperación | Smoke registro/activación/reenvío |
-| 5. Contraseña y cierre | `cambioPass` v1; README/bitácora | Smoke cambio de contraseña; build final |
+| Paso | Contenido | Verificación | Estado |
+|---|---|---|---|
+| 0. Configuración | `urls.js` con `REACT_APP_API_URL`; `src/config/auth.js`; `.env.example` y README; guardrail de desarrollo | Build; tests de `config/auth`; en `provider=legacy` el login legacy sigue igual; en `provider=v1` sin URL/tenant falla cerrado | Hecho (`6627db0b`) |
+| 1. Núcleo del adaptador | `session.js`, `http.js` (headers, timeout, ProblemDetails, refresh single-flight), `authClient.js`, `mappers.js`, `index.js` | Tests unitarios con `fetch` mockeado (`CI=true npm test -- --watchAll=false`) | Hecho (`6627db0b`) |
+| 2. Sesión v1 en Redux | Ramas v1 en `loginFetch`, `currentUser`, `loadProfile`, `startValidateUserRole`, `cerrarSesion`; `store.js`; guard Socket; `SesionV1` y `App.js` | Smoke contra API local con usuarios demo | Hecho (`100798fa`); smoke pendiente |
+| 3. Rol activo y refresco | `rolUpdate` v1; `403`/`401`; sincronización entre pestañas | Smoke multirrol y token caducado | Hecho (`059489af`); smoke pendiente |
+| 4. Registro y activación | `Register.jsx` v1; `CuentaActivacion` + reenvío; ocultar recuperación | Smoke registro/activación/reenvío | Hecho (`3d95f84a`); smoke pendiente |
+| 5. Contraseña y cierre | `cambioPass` v1; README/bitácora | Smoke cambio de contraseña; build final | Hecho (`27308ceb`); smoke pendiente |
 
-Nota: `webmedpal` no tiene tests hoy; se usa Jest de CRA en
-`src/**/__tests__/` y se ejecuta con `CI=true npm test -- --watchAll=false`.
+`webmedpal` usa Jest de CRA en `src/**/__tests__/`; se ejecuta con
+`CI=true NODE_OPTIONS=--openssl-legacy-provider npm test -- --watchAll=false`
+(14 suites / 122 tests en verde) y `NODE_OPTIONS=--openssl-legacy-provider
+npm run build` (solo los 5 avisos preexistentes de `useState` en `Layout/*`).
 No hay script `lint` en el panel.
 
 ## 6. Riesgos y casos límite
